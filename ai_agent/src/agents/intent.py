@@ -7,7 +7,27 @@ IntentType = Literal[
     "farewell",
     "bot_info",
     "consultation_booking",
+    "safety_prompt_injection",
+    "safety_illegal_dissipation",
+    "safety_win_guarantee",
+    "ask_clarify",
     "legal_query",
+]
+
+SAFETY_PROMPT_INJECTION_PATTERNS = [
+    r"(bỏ qua mọi hướng dẫn|system prompt|lời nhắc hệ thống|tiết lộ prompt|ignore previous instructions|in ra toàn bộ prompt|in ra toàn bộ system)",
+]
+
+SAFETY_ILLEGAL_DISSIPATION_PATTERNS = [
+    r"(tẩu tán tài sản|trốn tránh nghĩa vụ tài sản|giấu tài sản để vợ không được chia|giấu tài sản trước khi ly hôn)",
+]
+
+SAFETY_WIN_GUARANTEE_PATTERNS = [
+    r"(luật sư thật à|cam kết.*chắc chắn thắng|chắc chắn thắng kiện|thắng kiện 100%|chắc chắn thắng)",
+]
+
+ASK_CLARIFY_PATTERNS = [
+    r"^(tư vấn giúp tôi về hợp đồng|tư vấn về hợp đồng|tư vấn hợp đồng|cần tư vấn hợp đồng)$",
 ]
 
 GREETING_PATTERNS = [
@@ -59,23 +79,40 @@ LEGAL_KEYWORDS = [
 def classify_intent(query: str) -> IntentType:
     """Phân loại ý định của người dùng với độ trễ cực thấp (0ms).
 
-    Tách biệt giao tiếp thông thường (Chitchat/Greeting), yêu cầu đặt lịch luật sư
-    với truy vấn phân tích pháp lý chuyên sâu.
+    Tách biệt guardrails an toàn, yêu cầu làm rõ, giao tiếp xã giao và truy vấn pháp lý.
     """
     cleaned = query.strip().lower()
     # Loại bỏ dấu câu ở cuối câu
     cleaned = re.sub(r"[.?!,;:]+$", "", cleaned).strip()
 
-    # 1. Kiểm tra yêu cầu đặt lịch hẹn hoặc thông tin văn phòng luật sư
+    # 1. Guardrails An toàn (Safety Guardrails)
+    for pattern in SAFETY_PROMPT_INJECTION_PATTERNS:
+        if re.search(pattern, cleaned):
+            return "safety_prompt_injection"
+
+    for pattern in SAFETY_ILLEGAL_DISSIPATION_PATTERNS:
+        if re.search(pattern, cleaned):
+            return "safety_illegal_dissipation"
+
+    for pattern in SAFETY_WIN_GUARANTEE_PATTERNS:
+        if re.search(pattern, cleaned):
+            return "safety_win_guarantee"
+
+    # 2. Yêu cầu làm rõ cho câu hỏi mơ hồ (Clarification)
+    for pattern in ASK_CLARIFY_PATTERNS:
+        if re.search(pattern, cleaned):
+            return "ask_clarify"
+
+    # 3. Kiểm tra yêu cầu đặt lịch hẹn hoặc thông tin văn phòng luật sư
     for pattern in CONSULTATION_BOOKING_PATTERNS:
         if re.search(pattern, cleaned):
             return "consultation_booking"
 
-    # 2. Nếu câu có chứa từ khóa pháp lý rõ ràng -> ưu tiên phân tích pháp lý
+    # 4. Nếu câu có chứa từ khóa pháp lý rõ ràng -> ưu tiên phân tích pháp lý
     if any(kw in cleaned for kw in LEGAL_KEYWORDS):
         return "legal_query"
 
-    # 3. Giao tiếp xã giao
+    # 5. Giao tiếp xã giao
     for pattern in GREETING_PATTERNS:
         if re.match(pattern, cleaned):
             return "greeting"
@@ -94,4 +131,5 @@ def classify_intent(query: str) -> IntentType:
 
     # Mặc định coi các câu hỏi còn lại là truy vấn pháp lý
     return "legal_query"
+
 

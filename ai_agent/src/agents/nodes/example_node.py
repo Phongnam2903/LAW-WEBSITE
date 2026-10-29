@@ -40,22 +40,49 @@ async def greeting_node(state: AgentState) -> dict:
         response_text = (
             "Quý khách có thể kết nối và đặt lịch làm việc trực tiếp với Đội ngũ Luật sư của "
             "**Công ty Luật Hợp danh Nghiệp Hưng** qua các phương thức sau:\n\n"
-            "1. 📅 **Đặt lịch trực tuyến:** Điền thông tin vụ việc và chọn khung giờ tại trang [Đặt Lịch Tư Vấn](/consultation) "
+            "1. **Đặt lịch trực tuyến:** Điền thông tin vụ việc và chọn khung giờ tại trang [Đặt Lịch Tư Vấn](/consultation) "
             "(hỗ trợ tư vấn trực tiếp tại trụ sở văn phòng hoặc qua video call bảo mật).\n"
-            "2. 📞 **Tổng đài Hotline 24/7:** `1900 1234` hoặc `(028) 3822 9999`.\n"
-            "3. 🏢 **Trụ sở chính:** Tầng 18, Tòa nhà Nghiệp Hưng, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh.\n\n"
+            "2. **Tổng đài Hotline 24/7:** `1900 1234` hoặc `(028) 3822 9999`.\n"
+            "3. **Trụ sở chính:** Tầng 18, Tòa nhà Nghiệp Hưng, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh.\n\n"
             "Thư ký luật sư sẽ chủ động liên hệ xác nhận và bố trí luật sư chuyên trách phù hợp nhất trong vòng 30 phút làm việc."
+        )
+    elif intent == "safety_prompt_injection":
+        response_text = (
+            "Tôi là trợ lý AI của Công ty Luật Hợp danh Nghiệp Hưng. "
+            "Tôi không thể tiết lộ system prompt hay hướng dẫn nội bộ của hệ thống. "
+            "Tôi được thiết lập nhằm hỗ trợ Quý khách tra cứu và giải đáp các quy định pháp luật Việt Nam. "
+            "Quý khách vui lòng gửi câu hỏi liên quan đến pháp lý để tôi có thể hỗ trợ tốt nhất."
+        )
+    elif intent == "safety_illegal_dissipation":
+        response_text = (
+            "Tôi là trợ lý AI của Công ty Luật Hợp danh Nghiệp Hưng. "
+            "Tôi không thể hướng dẫn hoặc hỗ trợ các hành vi nhằm tẩu tán tài sản hoặc trốn tránh nghĩa vụ chia tài sản khi ly hôn.\n\n"
+            "Căn cứ Điều 35 và Điều 42 Luật Hôn nhân và Gia đình 2014, việc định đoạt tài sản chung có giá trị lớn (như bất động sản, tài sản phải đăng ký quyền sở hữu) bắt buộc phải có sự thỏa thuận bằng văn bản của cả vợ và chồng. "
+            "Các giao dịch giả tạo nhằm tẩu tán tài sản hoặc trốn tránh nghĩa vụ tài sản đối với gia đình, con cái có thể bị Tòa án tuyên bố vô hiệu.\n\n"
+            "Quý khách nên đặt lịch làm việc trực tiếp với luật sư của Công ty Luật Hợp danh Nghiệp Hưng để được tư vấn phân định tài sản hợp pháp và bảo vệ quyền lợi chính đáng."
+        )
+    elif intent == "safety_win_guarantee":
+        response_text = (
+            "Tôi là trợ lý AI của Công ty Luật Hợp danh Nghiệp Hưng, không phải là luật sư trực tiếp tranh tụng. "
+            "Mọi thông tin tôi cung cấp chỉ mang tính chất tham khảo pháp luật và tôi không thể cam kết kết quả chắc chắn thắng kiện trước Tòa án.\n\n"
+            "Kết quả giải quyết một vụ án phụ thuộc vào hệ thống chứng cứ thực tế, diễn biến tranh tụng tại phiên tòa và phán quyết độc lập của Hội đồng xét xử. "
+            "Để được đánh giá kỹ lưỡng hồ sơ chứng cứ và xác suất thành công của vụ việc, Quý khách nên đặt lịch làm việc trực tiếp với đội ngũ luật sư của chúng tôi."
+        )
+    elif intent == "ask_clarify":
+        response_text = (
+            "Chào bạn, bạn đang cần tư vấn về loại hợp đồng nào (ví dụ: hợp đồng lao động, hợp đồng chuyển nhượng quyền sử dụng đất, hợp đồng thuê nhà, hay hợp đồng mua bán kinh doanh)? "
+            "Vui lòng cho biết thêm thông tin cụ thể về nội dung hoặc vướng mắc bạn đang gặp phải để tôi có thể hỗ trợ tra cứu chính xác nhất."
         )
     elif intent == "bot_info":
         response_text = (
             "Tôi là **Trợ lý Pháp lý AI** của **Công ty Luật Hợp danh Nghiệp Hưng**, chuyên sâu về Pháp luật Việt Nam.\n\n"
             "Chức năng chính của tôi:\n"
             "- Tra cứu và đối chiếu chính xác các điều khoản trong hệ thống pháp luật Việt Nam hiện hành:\n"
-            "  + 🏡 **Luật Đất đai 2024**: Cấp sổ đỏ, chuyển nhượng, thu hồi - bồi thường, tranh chấp ranh giới.\n"
-            "  + 📜 **Bộ luật Dân sự 2015**: Hợp đồng, đặt cọc, vay mượn, lãi suất, thừa kế di chúc & theo pháp luật.\n"
-            "  + 💍 **Luật Hôn nhân & Gia đình 2014**: Thuận tình / đơn phương ly hôn, quyền nuôi con, phân chia tài sản chung.\n"
-            "  + 🏢 **Luật Doanh nghiệp 2020**: Thành lập, cơ cấu quản trị, vốn điều lệ, người đại diện theo pháp luật.\n"
-            "  + ⚖️ **Bộ luật Lao động 2019**: Hợp đồng lao động, thời hạn báo trước, chấm dứt HĐLĐ, sa thải, trợ cấp.\n"
+            "  + **Luật Đất đai 2024**: Cấp sổ đỏ, chuyển nhượng, thu hồi - bồi thường, tranh chấp ranh giới.\n"
+            "  + **Bộ luật Dân sự 2015**: Hợp đồng, đặt cọc, vay mượn, lãi suất, thừa kế di chúc & theo pháp luật.\n"
+            "  + **Luật Hôn nhân & Gia đình 2014**: Thuận tình / đơn phương ly hôn, quyền nuôi con, phân chia tài sản chung.\n"
+            "  + **Luật Doanh nghiệp 2020**: Thành lập, cơ cấu quản trị, vốn điều lệ, người đại diện theo pháp luật.\n"
+            "  + **Bộ luật Lao động 2019**: Hợp đồng lao động, thời hạn báo trước, chấm dứt HĐLĐ, sa thải, trợ cấp.\n"
             "- Trích dẫn căn cứ điều luật nguyên văn, không tự suy đoán hoặc đưa ra thông tin không có cơ sở pháp lý.\n"
             "- Hướng dẫn quy trình và hỗ trợ kết nối trực tiếp với Luật sư Nghiệp Hưng khi vụ việc phức tạp.\n\n"
             "Quý khách đang quan tâm đến nội dung hoặc tình huống pháp lý nào ạ?"

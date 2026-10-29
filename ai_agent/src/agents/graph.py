@@ -14,7 +14,17 @@ def route_by_intent(state: AgentState) -> str:
     if state.get("error"):
         return END
     intent = state.get("intent", "legal_query")
-    if intent in ("greeting", "gratitude", "farewell", "bot_info", "consultation_booking"):
+    if intent in (
+        "greeting",
+        "gratitude",
+        "farewell",
+        "bot_info",
+        "consultation_booking",
+        "safety_prompt_injection",
+        "safety_illegal_dissipation",
+        "safety_win_guarantee",
+        "ask_clarify",
+    ):
         return "greeting"
     return "analyze"
 
