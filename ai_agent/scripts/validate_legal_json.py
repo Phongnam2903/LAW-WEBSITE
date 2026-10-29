@@ -11,7 +11,7 @@ if sys.platform == "win32":
 project_root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(project_root))
 
-from src.models.legal_document import LegalCorpusChunks, LegalDocument
+from src.models.legal_document import LegalCorpusChunks, LegalDocument  # noqa: E402
 
 
 def validate_legal_files():
@@ -40,13 +40,13 @@ def validate_legal_files():
     print("✔ Đã tìm thấy đầy đủ các file dữ liệu theo cấu trúc thư mục enterprise.")
 
     # 2. Đọc file corpus JSON
-    with open(corpus_file, "r", encoding="utf-8") as f:
+    with open(corpus_file, encoding="utf-8") as f:
         doc_json = json.load(f)
     print("✔ File corpus JSON có cú pháp chuẩn xác (valid JSON syntax).")
 
     # 3. Validate qua Pydantic Model
     doc_model = LegalDocument.model_validate(doc_json)
-    print(f"✔ Pydantic validation THÀNH CÔNG!")
+    print("✔ Pydantic validation THÀNH CÔNG!")
     print(f"  - Document ID: {doc_model.document_id}")
     print(f"  - Title: {doc_model.title}")
     print(f"  - Cơ quan ban hành: {doc_model.issuing_authority}")
@@ -54,10 +54,10 @@ def validate_legal_files():
     print(f"  - Số chương có trong cấu trúc: {len(doc_model.body.chapters)}")
 
     # 4. Validate file Chunks qua Pydantic Model
-    with open(chunks_file, "r", encoding="utf-8") as f:
+    with open(chunks_file, encoding="utf-8") as f:
         chunks_json = json.load(f)
     chunks_model = LegalCorpusChunks.model_validate(chunks_json)
-    print(f"✔ RAG-Ready Chunks validation THÀNH CÔNG!")
+    print("✔ RAG-Ready Chunks validation THÀNH CÔNG!")
     print(f"  - Tổng số chunks tối ưu cho Vector DB: {chunks_model.total_chunks}")
     print(f"  - Chunk strategy: {chunks_model.chunk_strategy}")
 

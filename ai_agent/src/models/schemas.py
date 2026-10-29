@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel, Field
 
 
@@ -13,3 +12,4 @@ class ChatResponse(BaseModel):
     has_grounding: bool = Field(default=True, description="Đánh dấu câu trả lời có đủ căn cứ pháp lý hay bị từ chối")
     intent: str | None = Field(default=None, description="Ý định người dùng được phân loại")
     action: dict[str, str] | None = Field(default=None, description="Hành động gợi ý chuyển hướng cho khách hàng")
+    sources: list[dict] = Field(default_factory=list, description="Danh sách nguồn tài liệu pháp luật theo thứ tự rank")

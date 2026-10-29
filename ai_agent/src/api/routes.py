@@ -19,6 +19,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
             has_grounding=metadata.get("has_grounding", True),
             intent=result.get("intent") or metadata.get("intent"),
             action=metadata.get("action"),
+            sources=metadata.get("sources", []),
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

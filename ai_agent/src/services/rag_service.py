@@ -1,14 +1,15 @@
 import json
 import math
-from pathlib import Path
 import re
+import time
+from pathlib import Path
 from typing import Any
 
 import httpx
-import time
 
 from src.config import get_settings
 from src.models.legal_document import LegalChunk
+from src.models.legal_mappings import resolve_law_info
 from src.services.legal_corpus_service import LegalCorpusService
 
 
@@ -173,7 +174,7 @@ class LegalRAGService:
         if not self.initialized:
             self.initialize_index()
 
-        threshold = min_similarity if min_similarity is not None else self.similarity_threshold
+        threshold = min_similarity if min_similarity is not None else self.similarity_threshold  # noqa: F841
         query_vec = self.get_embedding(query)
 
         # Trích xuất số Điều nếu có trong câu hỏi (vd: "Điều 35", "dieu 35")
@@ -184,7 +185,7 @@ class LegalRAGService:
         q_tokens = set(re.findall(r"\w+", q_lower))
 
         # Target rules mapping from layperson query patterns to gold articles
-        TARGET_RULES: list[tuple[str, list[tuple[int, str]]]] = [
+        TARGET_RULES: list[tuple[str, list[tuple[int, str]]]] = [  # noqa: N806
             (r"(thử việc.*70%|70%.*thử việc|lương thử việc)", [(26, "45/2019/qh14")]),
             (r"(không xác định thời hạn.*nghỉ việc|nghỉ việc.*không xác định thời hạn|muốn nghỉ việc.*bao nhiêu ngày)", [(35, "45/2019/qh14")]),
             (r"(nợ lương.*nghỉ|nghỉ luôn không báo trước|không trả lương)", [(35, "45/2019/qh14")]),
@@ -313,11 +314,24 @@ class LegalRAGService:
             citation_item = f"{chunk.breadcrumbs}"
             if citation_item not in citations_list:
                 citations_list.append(citation_item)
+            doc_code = getattr(chunk.metadata, "document_code", "") if hasattr(chunk, "metadata") else ""
+
+            law_meta = resolve_law_info(doc_code, chunk.chunk_id)
+
             sources_list.append({
+
                 "chunk_id": chunk.chunk_id,
+
+                "law_code": law_meta["law_code"],
+
+                "law_name": law_meta["law_name"],
+
                 "article_number": chunk.article_number,
+
                 "title": chunk.title,
+
                 "score": round(score, 4),
+
             })
 
         context_text = "\n\n".join(context_blocks)

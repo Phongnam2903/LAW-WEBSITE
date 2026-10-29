@@ -19,7 +19,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -154,7 +154,7 @@ def main() -> None:
     meta_by_id = meta.set_index("id")
 
     args.out.mkdir(parents=True, exist_ok=True)
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     print("\n── Kết quả ──")
     for number, rows in candidates.items():
         rows = [r for r in rows if r["id"] in contents]

@@ -1,6 +1,8 @@
-from src.config import get_settings
-import httpx
 import time
+
+import httpx
+
+from src.config import get_settings
 
 settings = get_settings()
 model = "gemini-3.5-flash-lite"

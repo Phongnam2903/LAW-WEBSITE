@@ -1,5 +1,6 @@
-from src.config import get_settings
 import httpx
+
+from src.config import get_settings
 
 settings = get_settings()
 print(f"Provider: {settings.llm_provider}")

@@ -17,7 +17,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -232,7 +232,7 @@ def convert(slug: str, domain: str | None, status_override: str | None) -> None:
         "body": {"total_chapters": len(chapters_out), "total_articles": n_articles, "chapters": chapters_out},
     })
     corpus = LegalCorpusChunks(document_id=doc_urn, chunk_strategy="HIERARCHICAL_ARTICLE_LEVEL_V1",
-                               total_chunks=len(chunks), generated_at=datetime.now(timezone.utc), chunks=chunks)
+                               total_chunks=len(chunks), generated_at=datetime.now(UTC), chunks=chunks)
 
     out_doc = ROOT / "data" / "processed" / "legal_corpus" / domain / f"hf_{slug}.json"
     out_chunks = ROOT / "data" / "embeddings" / domain / f"hf_{slug}_chunks.json"

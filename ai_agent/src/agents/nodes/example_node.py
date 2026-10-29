@@ -15,7 +15,7 @@ async def router_node(state: AgentState) -> dict:
             "error": "Câu hỏi rỗng",
             "analysis": "Bạn chưa nhập câu hỏi vào đây.",
             "response": "Vui lòng nhập câu hỏi hoặc vấn đề pháp lý Quý khách cần giải đáp.",
-            "metadata": {"has_grounding": True, "citations": []},
+            "metadata": {"has_grounding": True, "citations": [], "sources": []},
         }
 
     intent = classify_intent(query)
@@ -105,6 +105,7 @@ async def greeting_node(state: AgentState) -> dict:
         "metadata": {
             "has_grounding": True,
             "citations": [],
+            "sources": [],
             "intent": intent,
             "action": (
                 {"label": "Chuyển đến trang Đặt lịch tư vấn", "href": "/consultation"}
@@ -130,7 +131,7 @@ async def analyze_node(state: AgentState) -> dict:
         return {
             "analysis": "Câu hỏi không có căn cứ phù hợp trong cơ sở dữ liệu pháp luật hiện có (dưới ngưỡng tin cậy).",
             "context": "",
-            "metadata": {"has_grounding": False, "citations": []},
+            "metadata": {"has_grounding": False, "citations": [], "sources": []},
         }
 
     citations = [chunk.breadcrumbs for chunk, _ in retrieved]
@@ -167,7 +168,7 @@ async def respond_node(state: AgentState) -> dict:
         return {
             "response": rejection_msg,
             "analysis": state.get("analysis", ""),
-            "metadata": metadata,
+            "metadata": {**metadata, "sources": []},
         }
 
     rag_result = _rag_service.generate_answer(query)
@@ -176,6 +177,7 @@ async def respond_node(state: AgentState) -> dict:
         **metadata,
         "citations": rag_result.get("citations", []),
         "has_grounding": is_grounded,
+        "sources": rag_result.get("sources", []) if is_grounded else [],
         "action": (
             metadata.get("action")
             if is_grounded

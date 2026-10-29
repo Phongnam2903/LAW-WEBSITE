@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
-# Legal AI Agent Service (v3.3 - Gemini 3.5 Flash-Lite)
 
+# Legal AI Agent Service (v3.3 - Gemini 3.5 Flash-Lite)
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
