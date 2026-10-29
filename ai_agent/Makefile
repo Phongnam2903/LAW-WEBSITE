@@ -1,4 +1,4 @@
-.PHONY: run test lint format typecheck check clean
+.PHONY: run test lint format typecheck check clean eval
 
 run:
 	uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
@@ -21,3 +21,7 @@ clean:
 	find . -type d -name __pycache__ -exec rm -rf {} +
 	find . -type d -name .pytest_cache -exec rm -rf {} +
 	find . -type d -name .ruff_cache -exec rm -rf {} +
+
+eval:
+	cd eval && python eval_rag.py --base-url http://localhost:8000 --out results/latest
+
