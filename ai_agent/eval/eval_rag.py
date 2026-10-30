@@ -32,6 +32,12 @@ LAW_ALIASES = {
     "HNGD2014": ["hôn nhân và gia đình", "hôn nhân & gia đình", "hôn nhân gia đình", "hngđ", "hngd", "52/2014/qh13"],
     "LDN2020": ["luật doanh nghiệp", "59/2020/qh14", "76/2025/qh15"],
     "BLLD2019": ["bộ luật lao động", "luật lao động", "blld", "bllđ", "45/2019/qh14"],
+    # Nghị định: không bao giờ là gold, nhưng phải nhận diện được để không bị coi là "luật bất kỳ"
+    # (detect_law trả None thì matches_gold khớp mọi luật). Đặt cuối để không lấn alias luật gốc.
+    "ND102_2024": ["102/2024/nđ-cp", "102/2024/nd-cp"],
+    "ND145_2020": ["145/2020/nđ-cp", "145/2020/nd-cp"],
+    "ND12_2022": ["12/2022/nđ-cp", "12/2022/nd-cp"],
+    "ND47_2021": ["47/2021/nđ-cp", "47/2021/nd-cp"],
 }
 ARTICLE_RE = re.compile(r"điều\s+(\d{1,3})\b", re.IGNORECASE)
 
@@ -111,6 +117,9 @@ def sources_to_list(src):
     for s in src:
         if isinstance(s, str):
             out.append(s)
+        elif isinstance(s, dict) and s.get("law_code") and s.get("article_number") is not None:
+            # Source có cấu trúc: chỉ giữ tên luật + số Điều, bỏ title để tránh chữ "Điều" lạc trong tiêu đề
+            out.append(f"{s.get('law_name') or s['law_code']} | Điều {s['article_number']}")
         elif isinstance(s, dict):
             # gom các field hay gặp: law_name, article, title, citation, content...
             parts = []
