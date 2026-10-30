@@ -161,9 +161,13 @@ def has_any(text, phrases):
     return any(p in t for p in phrases)
 
 
+NUMBER_IN_WORDS_RE = re.compile(r"(\d+)\s*\([^()\d]{1,40}\)")
+
+
 def check_must_include(answer, groups):
     """Mỗi group là list đồng nghĩa; cần khớp ít nhất 1 phần tử trong MỖI group."""
-    t = answer.lower()
+    # Bot viết số kèm chữ "03 (ba) nhóm"; bỏ phần chữ để khớp được "03 nhóm"
+    t = NUMBER_IN_WORDS_RE.sub(r"\1", answer.lower())
     missing = [g for g in groups if not any(alt.lower() in t for alt in g)]
     return len(missing) == 0, missing
 
