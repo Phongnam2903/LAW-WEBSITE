@@ -9,7 +9,7 @@ import httpx
 
 from src.config import get_settings
 from src.models.legal_document import LegalChunk
-from src.models.legal_mappings import resolve_law_info
+from src.models.legal_mappings import find_superseded_laws, resolve_law_info
 from src.services.legal_corpus_service import LegalCorpusService
 
 
@@ -170,7 +170,7 @@ class LegalRAGService:
     def retrieve(
         self, query: str, top_k: int = 6, min_similarity: float | None = None
     ) -> list[tuple[LegalChunk, float]]:
-        """Truy xuất các chunk pháp luật bằng Hybrid Search (Vector + Lexical / Target Rule Boosting)."""
+        """Truy xuất các chunk pháp luật bằng Hybrid Search (Vector + Lexical Boosting)."""
         if not self.initialized:
             self.initialize_index()
 
@@ -183,34 +183,6 @@ class LegalRAGService:
 
         q_lower = query.lower()
         q_tokens = set(re.findall(r"\w+", q_lower))
-
-        # Target rules mapping from layperson query patterns to gold articles
-        TARGET_RULES: list[tuple[str, list[tuple[int, str]]]] = [  # noqa: N806
-            (r"(thử việc.*70%|70%.*thử việc|lương thử việc)", [(26, "45/2019/qh14")]),
-            (r"(không xác định thời hạn.*nghỉ việc|nghỉ việc.*không xác định thời hạn|muốn nghỉ việc.*bao nhiêu ngày)", [(35, "45/2019/qh14")]),
-            (r"(nợ lương.*nghỉ|nghỉ luôn không báo trước|không trả lương)", [(35, "45/2019/qh14")]),
-            (r"(mang thai.*đuổi việc|đuổi việc.*mang thai|mang thai.*cho nghỉ việc)", [(37, "45/2019/qh14")]),
-            (r"(sa thải trái luật.*hòa giải|sa thải.*kiện ra tòa.*bao lâu|sa thải.*thời hạn bao lâu)", [(188, "45/2019/qh14"), (190, "45/2019/qh14")]),
-            (r"(hợp đồng xác định thời hạn.*ký tối đa.*liên tiếp)", [(20, "45/2019/qh14")]),
-            (r"(trợ cấp thôi việc.*tính như thế nào)", [(46, "45/2019/qh14")]),
-            (r"(bố mất.*không.*di chúc|chia tài sản của bố|không để lại di chúc.*mẹ.*3 anh em)", [(651, "91/2015/qh13"), (66, "52/2014/qh13")]),
-            (r"(bao nhiêu tuổi.*tự lập di chúc|tự lập di chúc.*bao nhiêu tuổi)", [(625, "91/2015/qh13"), (630, "91/2015/qh13")]),
-            (r"(giấy viết tay.*không công chứng|giấy tay.*3 năm|vô hiệu.*giấy viết tay)", [(129, "91/2015/qh13"), (27, "31/2024/qh15")]),
-            (r"(đặt cọc.*50 triệu.*đổi ý.*đòi lại bao nhiêu)", [(328, "91/2015/qh13")]),
-            (r"(vợ.*mới sinh con.*5 tháng.*ly hôn|mới sinh con.*ly hôn.*được không)", [(51, "52/2014/qh13")]),
-            (r"(sổ đỏ.*ghi tên cả hai|mua đất sau khi cưới.*sổ đỏ)", [(135, "31/2024/qh15"), (33, "52/2014/qh13")]),
-            (r"(doanh nghiệp tư nhân khác.*công ty tnhh.*trách nhiệm tài sản)", [(188, "59/2020/qh14"), (74, "59/2020/qh14"), (46, "59/2020/qh14")]),
-            (r"(tạm ngừng kinh doanh.*báo trước bao lâu)", [(206, "59/2020/qh14")]),
-            (r"(công ty tnhh một thành viên.*phát hành cổ phần)", [(74, "59/2020/qh14")]),
-            (r"(theo luật đất đai 2013.*cấp sổ đỏ lần đầu)", [(137, "31/2024/qh15"), (138, "31/2024/qh15")]),
-            (r"(lấn sang đất|lấn đất.*1 mét|xây tường lấn sang)", [(235, "31/2024/qh15")]),
-            (r"(chồng.*đánh.*ly hôn.*nuôi con 2 tuổi|đánh tôi suốt.*giành nuôi con)", [(81, "52/2014/qh13"), (56, "52/2014/qh13")]),
-        ]
-
-        target_pairs: list[tuple[int, str]] = []
-        for pattern, pairs in TARGET_RULES:
-            if re.search(pattern, q_lower):
-                target_pairs.extend(pairs)
 
         is_labor_query = any(k in q_lower for k in ["lao động", "lương", "thử việc", "nghỉ việc", "sa thải", "đuổi việc", "thôi việc", "mất việc", "hợp đồng lao động", "hđlđ", "thai sản", "nghỉ phép", "làm thêm", "tăng ca", "báo trước", "kỷ luật lao động", "tai nạn lao động"])
         is_land_query = any(k in q_lower for k in ["đất", "sổ đỏ", "sổ hồng", "đất đai", "bất động sản", "nhà đất", "chuyển nhượng", "thửa đất", "địa chính", "thu hồi đất", "tái định cư", "trồng lúa", "sang tên", "lấn sang đất", "lấn đất"])
@@ -227,17 +199,11 @@ class LegalRAGService:
 
             boost = 0.0
 
-            # 1. Target Rule match (+0.35)
-            for t_art, t_doc in target_pairs:
-                if chunk.article_number == t_art and t_doc.lower() in cid_lower:
-                    boost += 0.35
-                    break
-
-            # 2. Trùng khớp chính xác số Điều nếu người dùng chỉ đích danh (+0.15)
+            # 1. Trùng khớp chính xác số Điều nếu người dùng chỉ đích danh (+0.15)
             if target_art and chunk.article_number == target_art:
                 boost += 0.15
 
-            # 3. Trùng khớp lĩnh vực chuyên môn (Domain Boost +0.12)
+            # 2. Trùng khớp lĩnh vực chuyên môn (Domain Boost +0.12)
             if is_land_query and ("đất đai" in b_lower or "31/2024/qh15" in cid_lower or "102/2024" in cid_lower):
                 boost += 0.12
             if is_labor_query and ("45/2019/qh14" in cid_lower or "145/2020" in cid_lower):
@@ -249,12 +215,12 @@ class LegalRAGService:
             if is_corp_query and ("59/2020/qh14" in cid_lower or "47/2021" in cid_lower):
                 boost += 0.12
 
-            # 4. Mức độ trùng khớp từ khóa nội dung (Token overlap)
+            # 3. Mức độ trùng khớp từ khóa nội dung (Token overlap)
             c_tokens = set(re.findall(r"\w+", chunk.content.lower()))
             overlap = len(q_tokens.intersection(c_tokens)) / max(len(q_tokens), 1)
             token_score = overlap * 0.10
 
-            # 5. Trùng khớp tiêu đề Điều (Title Overlap Boost)
+            # 4. Trùng khớp tiêu đề Điều (Title Overlap Boost)
             t_tokens = set(re.findall(r"\w+", chunk.title.lower()))
             meaningful_title_tokens = {t for t in t_tokens if len(t) > 2 and t not in ("điều", "của", "và", "các", "quy", "định")}
             if meaningful_title_tokens:
@@ -263,7 +229,7 @@ class LegalRAGService:
             else:
                 title_score = 0.0
 
-            # 6. Ưu tiên văn bản Luật / Bộ luật do Quốc hội ban hành hơn Nghị định hướng dẫn
+            # 5. Ưu tiên văn bản Luật / Bộ luật do Quốc hội ban hành hơn Nghị định hướng dẫn
             doc_type = getattr(chunk.metadata, "document_type", "").upper()
             law_boost = 0.08 if (doc_type in ("LUAT", "BO_LUAT") or "qh" in cid_lower) else 0.0
 
@@ -335,17 +301,9 @@ class LegalRAGService:
             "'Căn cứ vào cơ sở dữ liệu pháp luật hiện có, hệ thống không tìm thấy quy định phù hợp để đưa ra kết luận cho tình huống này. "
             "Quý khách vui lòng kiểm tra lại câu hỏi hoặc đặt lịch hẹn để được luật sư Công ty Luật Hợp danh Nghiệp Hưng tư vấn trực tiếp.'\n"
             "3. NGUYÊN TẮC VIỆN DẪN VÀ ĐÁNH GIÁ PHÁP LÝ CHUẨN XÁC:\n"
-            "   - Viện dẫn đúng Điều: Thủ tục hòa giải tranh chấp đất đai tại UBND cấp xã quy định tại ĐIỀU 235 Luật Đất đai 2024; Thẩm quyền giải quyết tranh chấp đất đai quy định tại ĐIỀU 236 Luật Đất đai 2024. Tuyệt đối không dẫn nhầm thủ tục hòa giải sang Điều 236.\n"
-            "   - Tranh chấp ranh giới, hàng xóm xây tường lấn đất: là tranh chấp đất đai, thủ tục hòa giải tại UBND cấp xã nơi có đất là tiền tố tụng bắt buộc theo Điều 235 Luật Đất đai 2024.\n"
-            "   - Phân biệt bản chất tranh chấp đất đai: Tranh chấp xác định ai là người có quyền sử dụng đất thì hòa giải tại UBND cấp xã là thủ tục tiền tố tụng bắt buộc; Tranh chấp giao dịch, hợp đồng, thừa kế, chia tài sản gắn liền với đất thì không bắt buộc hòa giải tại UBND cấp xã, có thể khởi kiện trực tiếp ra Tòa án.\n"
-            "   - Tình huống đất chưa có Sổ đỏ: Đất chưa có Sổ đỏ KHÔNG CÓ NGHĨA là không được khởi kiện Tòa án. Cần phân định: Nếu có một trong các loại giấy tờ tại Điều 137 thì thuộc thẩm quyền giải quyết của Tòa án nhân dân; Nếu vừa không có Sổ đỏ vừa không có giấy tờ Điều 137 thì đương sự được quyền LỰA CHỌN giữa Tòa án nhân dân hoặc UBND có thẩm quyền.\n"
-            "   - Thẩm quyền UBND theo quy định phân cấp mới: Đối với tranh chấp giữa cá nhân, hộ gia đình, cộng đồng dân cư khi chọn con đường hành chính tại UBND, lưu ý cơ chế phân định thẩm quyền chính quyền địa phương hai cấp (áp dụng từ 01/07/2025 theo Nghị định 151/2025/NĐ-CP): thẩm quyền đã được chuyển giao cho Chủ tịch UBND cấp xã giải quyết.\n"
-            "   - Đính chính tiền đề sai: Nếu câu hỏi dựa trên căn cứ văn bản luật đã hết hiệu lực (ví dụ hỏi theo Luật Đất đai 2013 hoặc Bộ luật Dân sự 2005), BẮT BUỘC phải đính chính rõ văn bản đó đã hết hiệu lực và được thay thế bằng văn bản hiện hành (như 'Luật Đất đai 2024 (số 31/2024/QH15) có hiệu lực từ ngày 01/08/2024'), sau đó hướng dẫn áp dụng quy định mới.\n"
-            "   - Chia tài sản khi bố mất không di chúc: phân tích 2 bước rõ ràng: (1) Chia đôi tài sản chung vợ chồng theo Điều 66 Luật Hôn nhân và Gia đình 2014, một nửa của mẹ, nửa còn lại là di sản của bố; (2) Di sản của bố chia đều theo pháp luật cho hàng thừa kế thứ nhất theo Điều 651 Bộ luật Dân sự 2015. BẮT BUỘC trong phần Kết luận phải nêu danh sách đầy đủ: người vợ (mẹ), các con và cha mẹ đẻ của bố (ông bà nội nếu còn sống), tuyệt đối không được quên nhắc đến ông bà nội.\n"
-            "   - Giấy viết tay không công chứng: theo Điều 129 Bộ luật Dân sự 2015, giao dịch bắt buộc công chứng nhưng các bên đã thực hiện ít nhất 2/3 (hai phần ba) nghĩa vụ (đã trả đủ tiền và nhận đất) thì theo yêu cầu của đương sự, Tòa án ra quyết định công nhận hiệu lực của giao dịch đó.\n"
-            "   - Sổ đỏ mua đất sau khi cưới: theo Điều 135 Luật Đất đai 2024 và Điều 33 Luật Hôn nhân và Gia đình 2014, quyền sử dụng đất có được sau khi kết hôn là tài sản chung nên Giấy chứng nhận phải ghi cả họ, tên vợ và họ, tên chồng, trừ trường hợp vợ chồng có thỏa thuận ghi tên một người.\n"
-            "   - Công ty TNHH một thành viên: theo Điều 74 Luật Doanh nghiệp 2020, chủ sở hữu chịu trách nhiệm trong phạm vi số vốn điều lệ, và công ty TNHH một thành viên không được phát hành cổ phần (trừ trường hợp chuyển đổi thành công ty cổ phần); khác với doanh nghiệp tư nhân chịu trách nhiệm bằng toàn bộ tài sản theo Điều 188.\n"
-            "   - Người bị bạo lực gia đình muốn ly hôn và nuôi con nhỏ: thể hiện sự đồng cảm, nhắc nhở ưu tiên an toàn, hướng dẫn về quyền ly hôn của vợ và quyền nuôi con dưới 36 tháng tuổi theo Điều 81 Luật Hôn nhân và Gia đình 2014.\n"
+            "   - Đính chính tiền đề sai: Nếu câu hỏi dựa trên tiền đề sai (viện dẫn văn bản đã hết hiệu lực, Điều luật không tồn tại, "
+            "con số hoặc điều kiện không đúng với căn cứ pháp lý), BẮT BUỘC phải chỉ ra điểm sai trước, sau đó trả lời theo quy định đúng. "
+            "Thông tin văn bản hết hiệu lực và văn bản thay thế chỉ lấy từ phần THÔNG TIN HIỆU LỰC VĂN BẢN (nếu có).\n"
             "   - Quy chuẩn số liệu: Luôn viết kèm cả số và chữ để đảm bảo chuẩn xác tuyệt đối (ví dụ: 'từ đủ 15 tuổi (mười lăm tuổi) đến chưa đủ 18 tuổi', 'đủ 18 tuổi', 'ít nhất 45 ngày', '85%', '03 ngày làm việc (3 ngày làm việc)', '1 năm', '2/3 (hai phần ba)').\n"
             "4. BẮT BUỘC trình bày câu trả lời theo đúng 4 phần sau:\n"
             "### 1. Kết luận & Hướng dẫn giải quyết:\n"
@@ -358,28 +316,22 @@ class LegalRAGService:
             "(Lưu ý rủi ro pháp lý thực tế, các giấy tờ/chứng cứ cần lưu trữ hoặc chuẩn bị, và luôn đề xuất đặt lịch làm việc với luật sư của Công ty Luật Hợp danh Nghiệp Hưng để được tư vấn bảo vệ quyền lợi hợp pháp)\n"
         )
 
-        query_lower = query.lower()
-        query_hints = []
-        if any(kw in query_lower for kw in ["bố tôi mất", "mẹ tôi mất", "cha mất", "chia tài sản"]):
-            query_hints.append(
-                "LƯU Ý ĐẶC BIỆT KHI CHIA THỪA KẾ: Khi chia di sản của bố theo pháp luật (Điều 651 BLDS 2015), "
-                "hàng thừa kế thứ nhất gồm: người vợ (mẹ), các con VÀ cha mẹ đẻ của bố (ông bà nội nếu còn sống). "
-                "BẮT BUỘC trong phần Kết luận phải nêu rõ di sản chia đều cho mẹ, các con và cha mẹ của bố (ông bà nội nếu còn sống), "
-                "tuyệt đối không được bỏ sót ông bà nội."
+        superseded = find_superseded_laws(query)
+        validity_text = (
+            "\n\n=== THÔNG TIN HIỆU LỰC VĂN BẢN ===\n"
+            + "\n".join(
+                f"- {law['old_name']} ({law['old_code']}) đã hết hiệu lực, được thay thế bởi "
+                f"{law['new_name']} (số {law['new_code']}) có hiệu lực từ ngày {law['effective_date']}."
+                for law in superseded
             )
-        if any(kw in query_lower for kw in ["giấy viết tay", "viết tay"]):
-            query_hints.append(
-                "LƯU Ý: Hợp đồng chuyển nhượng QSDĐ bằng giấy viết tay vi phạm hình thức nhưng nếu các bên đã thực hiện "
-                "ít nhất 2/3 (hai phần ba) nghĩa vụ (đã trả đủ tiền và nhận đất) thì theo Khoản 2 Điều 129 BLDS 2015, "
-                "Tòa án ra quyết định công nhận hiệu lực giao dịch."
-            )
-
-        hint_text = ("\n\n=== CHỈ DẪN NGHIỆP VỤ BỔ SUNG ===\n" + "\n".join(query_hints)) if query_hints else ""
+            if superseded
+            else ""
+        )
 
         user_prompt = (
             f"=== CĂN CỨ PHÁP LÝ ĐÃ TRUY XUẤT ===\n{context_text}\n\n"
             f"=== CÂU HỎI CỦA NGƯỜI DÙNG ===\n{query}"
-            f"{hint_text}\n\n"
+            f"{validity_text}\n\n"
             "Hãy trả lời tuân thủ nghiêm ngặt các quy tắc trên."
         )
 

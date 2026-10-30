@@ -1,6 +1,11 @@
 """Ánh xạ số hiệu văn bản quy phạm pháp luật sang law_code và law_name chuẩn."""
 
+import json
 import re
+from functools import lru_cache
+from pathlib import Path
+
+SUPERSEDED_LAWS_FILE = Path(__file__).with_name("superseded_laws.json")
 
 # Bảng ánh xạ số hiệu văn bản sang law_code và law_name (bắt buộc chứa alias trong LAW_ALIASES của eval)
 DOCUMENT_REGISTRY: dict[str, dict[str, str]] = {
@@ -71,3 +76,16 @@ def resolve_law_info(doc_code: str, chunk_id: str = "") -> dict[str, str]:
         "law_name": doc_code or "Văn bản pháp luật",
     }
 
+
+@lru_cache(maxsize=1)
+def load_superseded_laws() -> list[dict[str, str]]:
+    """Danh sách văn bản đã hết hiệu lực và văn bản thay thế."""
+    return json.loads(SUPERSEDED_LAWS_FILE.read_text(encoding="utf-8"))
+
+
+def find_superseded_laws(query: str) -> list[dict[str, str]]:
+    """Các văn bản hết hiệu lực được nhắc đến trong câu hỏi."""
+    # "Luật Đất đai năm 2013" -> "luật đất đai 2013"
+    text = re.sub(r"\bnăm\s+(?=\d{4}\b)", "", query.lower())
+    text = re.sub(r"\s+", " ", text)
+    return [law for law in load_superseded_laws() if any(alias in text for alias in law["aliases"])]
