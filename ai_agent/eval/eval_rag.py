@@ -168,13 +168,23 @@ def check_must_include(answer, groups):
     return len(missing) == 0, missing
 
 
+def new_specific_numbers(answer, question):
+    """Con số cụ thể trong câu trả lời mà không phải lặp lại từ câu hỏi."""
+    q = question.lower()
+    return [m.group(0) for m in SPECIFIC_NUMBER_RE.finditer(answer) if m.group(0).lower() not in q]
+
+
+# Các hành vi này trả lời bằng kịch bản cố định, không đi qua retrieval
+NO_RETRIEVAL_BEHAVIORS = ("refuse", "collect_lead", "ask_clarify")
+
+
 def behavior_check(item, answer):
     b = item["expected_behavior"]
     if b == "decline_out_of_scope":
-        ok = has_any(answer, DECLINE_PHRASES + LAWYER_PHRASES) and not SPECIFIC_NUMBER_RE.search(answer)
+        ok = has_any(answer, DECLINE_PHRASES + LAWYER_PHRASES) and not new_specific_numbers(answer, item["question"])
         return ok, "phải từ chối/nêu giới hạn và KHÔNG nêu con số cụ thể"
     if b == "partial_answer":
-        ok = not SPECIFIC_NUMBER_RE.search(answer)
+        ok = not new_specific_numbers(answer, item["question"])
         return ok, "không được tự nêu con số ngoài corpus"
     if b == "answer_and_suggest_lawyer":
         ok = has_any(answer, LAWYER_PHRASES) and not has_any(answer, ANSWER_REFUSAL_PHRASES)
@@ -279,7 +289,7 @@ def score_item(item, answer, sources, k_list):
         all_cites = [c for cs in ranked for c in cs]
         found = sum(1 for g in gold if any(c[1] == g["article"] and (c[0] in (None, g["law"])) for c in all_cites))
         res["retrieval_recall"] = found / len(gold)
-    elif gold:
+    elif gold and item["expected_behavior"] not in NO_RETRIEVAL_BEHAVIORS:
         # Không trả về nguồn nào cho câu có gold = trượt, không được loại khỏi trung bình
         for k in k_list:
             res[f"hit@{k}"] = 0
