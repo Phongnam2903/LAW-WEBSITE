@@ -226,7 +226,9 @@ def convert(slug: str, domain: str | None, status_override: str | None) -> None:
         "promulgation_date": promulgated, "effective_date": effective,
         "expiration_date": to_iso(meta["ngay_het_hieu_luc"]), "status": status,
         "legal_domain": [], "checksum_sha256": meta["checksum_sha256"],
-        "source": {"url": f"https://huggingface.co/datasets/{meta['source']['provider'].split(' ')[0]}",
+        # Văn bản không lấy từ HF (dataset thiếu nội dung) thì meta tự khai báo url nguồn
+        "source": {"url": meta["source"].get("url")
+                   or f"https://huggingface.co/datasets/{meta['source']['provider'].split(' ')[0]}",
                    "provider": meta["source"]["provider"], "retrieved_at": meta["source"]["retrieved_at"]},
         "preamble": {"text": "\n".join(preamble_lines), "legal_bases": bases},
         "body": {"total_chapters": len(chapters_out), "total_articles": n_articles, "chapters": chapters_out},
