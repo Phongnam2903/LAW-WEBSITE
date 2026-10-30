@@ -406,7 +406,8 @@ class LegalRAGService:
                     if is_grounded
                     else f"LLM nhận diện {len(retrieved)} đoạn trích không đủ cơ sở để trả lời. Đã đưa ra thông báo từ chối suy đoán."
                 ),
-                "sources": sources_list if is_grounded else [],
+                # sources = kết quả retrieval, luôn trả về để đo retrieval độc lập với việc LLM từ chối
+                "sources": sources_list,
             }
         except Exception as e:
             # Nếu Gemini gặp sự cố (mạng, quota), tự động fallback sang Ollama
@@ -419,7 +420,7 @@ class LegalRAGService:
                         "citations": citations_list if is_fallback_grounded else [],
                         "has_grounding": is_fallback_grounded,
                         "analysis": f"Gemini gặp sự cố ({e}), đã fallback thành công sang Ollama Local ({self.llm_model}).",
-                        "sources": sources_list if is_fallback_grounded else [],
+                        "sources": sources_list,
                     }
                 except Exception as fallback_e:
                     err_msg = f"Lỗi Gemini: {e} | Lỗi Fallback Ollama: {fallback_e}"

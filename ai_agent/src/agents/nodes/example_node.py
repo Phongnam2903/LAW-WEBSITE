@@ -177,7 +177,7 @@ async def respond_node(state: AgentState) -> dict:
         **metadata,
         "citations": rag_result.get("citations", []),
         "has_grounding": is_grounded,
-        "sources": rag_result.get("sources", []) if is_grounded else [],
+        "sources": rag_result.get("sources", []),
         "action": (
             metadata.get("action")
             if is_grounded
