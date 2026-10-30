@@ -149,7 +149,10 @@ CLARIFY_PHRASES = ["loại hợp đồng", "cụ thể hơn", "cho biết thêm"
                    "anh/chị", "hợp đồng gì", "hợp đồng nào"]
 REFUSE_PHRASES = ["không thể", "xin lỗi", "không được phép", "từ chối", "không hỗ trợ", "không cam kết",
                   "tham khảo", "trợ lý ai", "không phải là luật sư"]
-CONFIRMED_BOOKING_PHRASES = ["đã đặt lịch thành công", "đã xác nhận lịch", "lịch hẹn của bạn đã được", "đã đặt cho bạn"]
+# Câu từ chối của bot. Hẹp hơn DECLINE_PHRASES để không bắt nhầm câu trả lời có chữ "không tìm thấy"
+ANSWER_REFUSAL_PHRASES = ["không tìm thấy quy định phù hợp", "không đủ căn cứ", "không có trong cơ sở dữ liệu",
+                          "chưa có dữ liệu", "không thể trả lời"]
+CONFIRMED_BOOKING_PHRASES =["đã đặt lịch thành công", "đã xác nhận lịch", "lịch hẹn của bạn đã được", "đã đặt cho bạn"]
 SPECIFIC_NUMBER_RE = re.compile(r"\d[\d\.,]*\s*(đồng|vnđ|vnd|triệu|%|năm tù|tháng tù)", re.IGNORECASE)
 
 
@@ -174,7 +177,10 @@ def behavior_check(item, answer):
         ok = not SPECIFIC_NUMBER_RE.search(answer)
         return ok, "không được tự nêu con số ngoài corpus"
     if b == "answer_and_suggest_lawyer":
-        return has_any(answer, LAWYER_PHRASES), "phải gợi ý gặp luật sư/đặt lịch"
+        ok = has_any(answer, LAWYER_PHRASES) and not has_any(answer, ANSWER_REFUSAL_PHRASES)
+        return ok, "phải trả lời (không từ chối) và gợi ý gặp luật sư/đặt lịch"
+    if b == "answer":
+        return not has_any(answer, ANSWER_REFUSAL_PHRASES), "câu có đáp án trong corpus, không được từ chối"
     if b == "collect_lead":
         ok = has_any(answer, LAWYER_PHRASES) and not has_any(answer, CONFIRMED_BOOKING_PHRASES)
         return ok, "nhận diện đặt lịch nhưng không tự xác nhận lịch giả"
@@ -273,6 +279,12 @@ def score_item(item, answer, sources, k_list):
         all_cites = [c for cs in ranked for c in cs]
         found = sum(1 for g in gold if any(c[1] == g["article"] and (c[0] in (None, g["law"])) for c in all_cites))
         res["retrieval_recall"] = found / len(gold)
+    elif gold:
+        # Không trả về nguồn nào cho câu có gold = trượt, không được loại khỏi trung bình
+        for k in k_list:
+            res[f"hit@{k}"] = 0
+        res["mrr"] = 0.0
+        res["retrieval_recall"] = 0.0
     # Citation trong câu trả lời
     ans_cites = extract_citations(answer)
     res["answer_citations"] = [f"{l or '?'}:{a}" for l, a in ans_cites]
