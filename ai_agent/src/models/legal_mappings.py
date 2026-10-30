@@ -57,9 +57,8 @@ def resolve_law_info(doc_code: str, chunk_id: str = "") -> dict[str, str]:
     Không dùng heuristic parse breadcrumbs.
     """
     clean_code = normalize_doc_code(doc_code)
-    for reg_key, info in DOCUMENT_REGISTRY.items():
-        if reg_key in clean_code or clean_code in reg_key:
-            return info
+    if clean_code in DOCUMENT_REGISTRY:
+        return DOCUMENT_REGISTRY[clean_code]
 
     if chunk_id:
         clean_cid = normalize_doc_code(chunk_id)
@@ -71,3 +70,4 @@ def resolve_law_info(doc_code: str, chunk_id: str = "") -> dict[str, str]:
         "law_code": "UNKNOWN",
         "law_name": doc_code or "Văn bản pháp luật",
     }
+

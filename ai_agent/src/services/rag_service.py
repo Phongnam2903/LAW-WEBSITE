@@ -314,24 +314,14 @@ class LegalRAGService:
             citation_item = f"{chunk.breadcrumbs}"
             if citation_item not in citations_list:
                 citations_list.append(citation_item)
-            doc_code = getattr(chunk.metadata, "document_code", "") if hasattr(chunk, "metadata") else ""
-
-            law_meta = resolve_law_info(doc_code, chunk.chunk_id)
-
+            law_meta = resolve_law_info(chunk.metadata.document_code, chunk.chunk_id)
             sources_list.append({
-
                 "chunk_id": chunk.chunk_id,
-
                 "law_code": law_meta["law_code"],
-
                 "law_name": law_meta["law_name"],
-
                 "article_number": chunk.article_number,
-
                 "title": chunk.title,
-
                 "score": round(score, 4),
-
             })
 
         context_text = "\n\n".join(context_blocks)
