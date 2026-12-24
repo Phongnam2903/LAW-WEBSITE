@@ -1,4 +1,4 @@
-# Used only by `docker compose --profile full up --build` (Task 08). Default local
+# Used by docker-compose.prod.yml and `docker compose --profile full up --build`. Default local
 # development runs the frontend natively via `npm run dev` — see
 # docs/technical-foundation/08-docker-development.md for why.
 
@@ -28,8 +28,10 @@ FROM node:20-alpine AS run
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/public ./public
-COPY --from=build /app/.next ./.next
+# Next.js writes its page cache there while running.
+COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
+USER node
 EXPOSE 3000
 CMD ["npm", "run", "start"]

@@ -1,5 +1,5 @@
 # Local development infrastructure. Default `docker compose up` starts only the
-# infrastructure services (mysql, minio, minio-init) — frontend and backend run
+# infrastructure services (mysql, minio, minio-init, mailpit) — frontend and backend run
 # natively on the host for fast iteration (hot reload, no volume-mount overhead,
 # native debugger attachment). Run `docker compose --profile full up --build` to
 # also containerize frontend/backend, e.g. to reproduce a CI-like environment.
@@ -38,8 +38,9 @@ services:
       timeout: 5s
       retries: 10
 
+  # MinIO, Inc. withdrew its public images in 2026; this is the maintained community fork.
   minio:
-    image: minio/minio:latest
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
     container_name: lawfirm-minio
     restart: unless-stopped
     environment:
@@ -58,7 +59,8 @@ services:
       retries: 10
 
   minio-init:
-    image: minio/mc:latest
+    # Includes the `mc` client.
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
     container_name: lawfirm-minio-init
     depends_on:
       minio:
@@ -70,6 +72,15 @@ services:
       - ./infra/minio/create-buckets.sh:/create-buckets.sh:ro
     entrypoint: ["/bin/sh", "/create-buckets.sh"]
     restart: "no"
+
+  # Catches every mail the API sends; read them at http://localhost:8025. Nothing leaves the machine.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: lawfirm-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # Web inbox
 
   backend:
     build:
@@ -92,6 +103,12 @@ services:
       JWT_SECRET: ${JWT_SECRET:-local-development-only-secret-change-me-0123456789}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
       RECAPTCHA_SECRET: ${RECAPTCHA_SECRET:-}
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: "1025"
+      BANK_BIN: ${BANK_BIN:-}
+      BANK_NAME: ${BANK_NAME:-}
+      BANK_ACCOUNT_NUMBER: ${BANK_ACCOUNT_NUMBER:-}
+      BANK_ACCOUNT_NAME: ${BANK_ACCOUNT_NAME:-}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@lawfirm.test}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-LocalDemo2026}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-LocalDemo2026}
