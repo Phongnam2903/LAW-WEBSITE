@@ -59,7 +59,7 @@ public class SecurityConfig {
         AuthenticationEntryPoint unauthorized = (request, response, ex) ->
                 write(json, response, HttpStatus.UNAUTHORIZED, "unauthorized", "Bạn cần đăng nhập");
         AccessDeniedHandler forbidden = (request, response, ex) ->
-                write(json, response, HttpStatus.FORBIDDEN, "access_denied", "You do not have permission to perform this action");
+                write(json, response, HttpStatus.FORBIDDEN, "access_denied", "Bạn không có quyền thực hiện thao tác này");
         http
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
@@ -85,7 +85,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource(AppProperties properties) {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(properties.security().allowedOrigins());
-        cors.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE"));
+        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         cors.setAllowCredentials(true);
         cors.setMaxAge(3600L);

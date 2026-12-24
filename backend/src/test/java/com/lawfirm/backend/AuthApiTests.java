@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -124,5 +125,27 @@ class AuthApiTests extends ApiTestBase {
         post("/users", admin, json.formatted(email, PASSWORD)).andExpect(status().isCreated());
         post("/users", admin, json.formatted(email.toUpperCase(), PASSWORD)).andExpect(status().isConflict());
         login(email, PASSWORD).andExpect(status().isOk());
+    }
+
+    @Test
+    void errorsAreInVietnamese() throws Exception {
+        post("/users", account(RoleName.SUPER_ADMIN), """
+                {"email":"a@lawfirm.test","password":"Matkhau12345","roleId":"LAWYER"}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("fullName: không được để trống"));
+        get("/users", account(RoleName.LAWYER)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Bạn không có quyền thực hiện thao tác này"));
+    }
+
+    @Test
+    void onlyTheWebsiteMayCallTheApiFromABrowser() throws Exception {
+        for (String method : new String[]{"PUT", "PATCH", "DELETE"}) {
+            mvc.perform(MockMvcRequestBuilders.options("/cms/blogs/x").header("Origin", "http://localhost:3000")
+                            .header("Access-Control-Request-Method", method))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+        }
+        mvc.perform(MockMvcRequestBuilders.options("/cms/blogs/x").header("Origin", "https://evil.test")
+                .header("Access-Control-Request-Method", "PUT")).andExpect(status().isForbidden());
     }
 }

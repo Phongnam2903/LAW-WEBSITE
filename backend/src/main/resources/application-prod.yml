@@ -32,6 +32,7 @@ storage:
   # Left unset (default) so the AWS SDK resolves the real regional S3 endpoint. Only set
   # STORAGE_ENDPOINT if targeting a self-hosted S3-compatible service instead of AWS S3.
   endpoint: ${STORAGE_ENDPOINT:}
+  public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:}
   region: ${STORAGE_REGION:us-east-1}
   bucket: ${STORAGE_BUCKET}
   # Left unset (default) so the AWS default credentials provider chain (e.g. IAM role) is

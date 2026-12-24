@@ -49,7 +49,7 @@ public class GlobalExceptionHandler {
         String message = ex.getBindingResult().getFieldErrors().stream()
                 .findFirst()
                 .map(fieldError -> fieldError.getField() + ": " + fieldError.getDefaultMessage())
-                .orElse("Validation failed");
+                .orElse("Dữ liệu gửi lên không hợp lệ");
         return errorResponse(HttpStatus.BAD_REQUEST, "validation_error", message);
     }
 
@@ -87,13 +87,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
-        return errorResponse(HttpStatus.FORBIDDEN, "access_denied", "You do not have permission to perform this action");
+        return errorResponse(HttpStatus.FORBIDDEN, "access_denied", "Bạn không có quyền thực hiện thao tác này");
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
         log.error("Unhandled exception reaching GlobalExceptionHandler", ex);
-        return errorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "An unexpected error occurred");
+        return errorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "Hệ thống gặp lỗi. Vui lòng thử lại sau");
     }
 
     private ResponseEntity<ErrorResponse> errorResponse(HttpStatus status, String error, String message) {

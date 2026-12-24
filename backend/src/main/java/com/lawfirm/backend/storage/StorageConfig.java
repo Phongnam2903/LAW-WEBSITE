@@ -49,8 +49,8 @@ public class StorageConfig {
                         .pathStyleAccessEnabled(properties.isPathStyleAccess())
                         .build());
 
-        if (StringUtils.hasText(properties.getEndpoint())) {
-            builder.endpointOverride(URI.create(properties.getEndpoint()));
+        if (StringUtils.hasText(properties.getPublicEndpoint())) {
+            builder.endpointOverride(URI.create(properties.getPublicEndpoint()));
         }
 
         return builder.build();
