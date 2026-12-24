@@ -1,5 +1,6 @@
 package com.lawfirm.backend.storage;
 
+import org.springframework.http.ContentDisposition;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -12,6 +13,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 
 import java.io.InputStream;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
@@ -44,10 +46,18 @@ public class S3StorageService implements StorageService {
     }
 
     @Override
-    public URL presignedDownloadUrl(String key, Duration expiry) {
+    public byte[] get(String key) {
+        return s3Client.getObjectAsBytes(
+                GetObjectRequest.builder().bucket(properties.getBucket()).key(key).build()).asByteArray();
+    }
+
+    @Override
+    public URL presignedDownloadUrl(String key, String fileName, Duration expiry) {
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
                 .bucket(properties.getBucket())
                 .key(key)
+                .responseContentDisposition(ContentDisposition.attachment()
+                        .filename(fileName, StandardCharsets.UTF_8).build().toString())
                 .build();
 
         GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()

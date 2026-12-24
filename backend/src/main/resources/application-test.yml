@@ -23,6 +23,11 @@ storage:
   secret-key: ${STORAGE_SECRET_KEY:minioadmin}
   path-style-access: ${STORAGE_PATH_STYLE_ACCESS:true}
 
+app:
+  security:
+    jwt-secret: test-only-secret-test-only-secret-0123456789
+    secure-cookies: false
+
 logging:
   level:
     com.lawfirm.backend: INFO

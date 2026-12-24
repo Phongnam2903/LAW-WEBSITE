@@ -23,8 +23,11 @@ public interface StorageService {
      */
     void put(String key, InputStream content, long contentLength, String contentType);
 
-    /** A time-limited URL for downloading a private object directly from the storage backend. */
-    URL presignedDownloadUrl(String key, Duration expiry);
+    /** The object's bytes, for content the application serves itself (public website images). */
+    byte[] get(String key);
+
+    /** A time-limited URL that downloads a private object from the storage backend as {@code fileName}. */
+    URL presignedDownloadUrl(String key, String fileName, Duration expiry);
 
     void delete(String key);
 }

@@ -26,6 +26,22 @@ storage:
   secret-key: ${STORAGE_SECRET_KEY:minioadmin}
   path-style-access: ${STORAGE_PATH_STYLE_ACCESS:true}
 
+# Local-only values. The production profile takes all of them from the environment.
+app:
+  security:
+    jwt-secret: ${JWT_SECRET:local-development-only-secret-change-me-0123456789}
+    secure-cookies: false
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000}
+    recaptcha-secret: ${RECAPTCHA_SECRET:}
+  mail:
+    from: ${MAIL_FROM:no-reply@lawfirm.test}
+    log-when-unconfigured: true
+  bootstrap:
+    admin-email: ${BOOTSTRAP_ADMIN_EMAIL:admin@lawfirm.test}
+    admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:LocalDemo2026}
+    # Shared by the sample accounts of DemoDataSeeder; empty skips the sample data.
+    demo-password: ${DEMO_PASSWORD:LocalDemo2026}
+
 logging:
   level:
     com.lawfirm.backend: DEBUG
