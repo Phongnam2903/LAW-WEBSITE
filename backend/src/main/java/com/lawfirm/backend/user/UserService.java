@@ -2,6 +2,7 @@ package com.lawfirm.backend.user;
 
 import com.lawfirm.backend.audit.AuditService;
 import com.lawfirm.backend.auth.RefreshTokenRepository;
+import com.lawfirm.backend.auth.TwoFactorService;
 import com.lawfirm.backend.common.exception.BusinessRuleException;
 import com.lawfirm.backend.common.exception.ResourceNotFoundException;
 import com.lawfirm.backend.common.security.CurrentUser;
@@ -25,6 +26,7 @@ public class UserService {
     private final RefreshTokenRepository refreshTokens;
     private final PasswordEncoder passwordEncoder;
     private final AuditService audit;
+    private final TwoFactorService twoFactor;
 
     public static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
@@ -86,6 +88,10 @@ public class UserService {
         if (request.password() != null) {
             user.setPasswordHash(passwordEncoder.encode(request.password()));
             audit.record("RESET_PASSWORD", "USER", id, null, null);
+        }
+        if (Boolean.TRUE.equals(request.resetTwoFactor()) && user.isTwoFactorEnabled()) {
+            twoFactor.clear(user);
+            audit.record("DISABLE_2FA", "USER", id, null, null);
         }
         if (request.password() != null || !user.isActive()) {
             refreshTokens.deleteByUserId(id);

@@ -36,6 +36,10 @@ public interface LeadRepository extends JpaRepository<Lead, String> {
     @Query("select l from Lead l where l.id = :id and l.deletedAt is null")
     Optional<Lead> lockActive(String id);
 
+    boolean existsByEmailAndDeletedAtIsNull(String email);
+
+    List<Lead> findByEmailAndDeletedAtIsNullOrderByCreatedAtDesc(String email);
+
     /** Other leads with the same phone or email: shown as a hint, never merged automatically. */
     @Query("""
             select l from Lead l

@@ -4,6 +4,7 @@ import com.lawfirm.backend.common.exception.BusinessRuleException;
 import com.lawfirm.backend.common.exception.ResourceNotFoundException;
 import com.lawfirm.backend.common.security.CurrentUser;
 import com.lawfirm.backend.document.FileInspector;
+import com.lawfirm.backend.document.VirusScanner;
 import com.lawfirm.backend.storage.StorageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -36,6 +37,7 @@ public class MediaController {
 
     private final MediaRepository media;
     private final StorageService storage;
+    private final VirusScanner scanner;
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
@@ -45,6 +47,7 @@ public class MediaController {
         if (file.getSize() > MAX_BYTES) {
             throw BusinessRuleException.badRequest("Ảnh tối đa 5MB");
         }
+        scanner.requireClean(file);
         String key = "media/" + UUID.randomUUID() + "." + kind.extension();
         try (InputStream in = file.getInputStream()) {
             storage.put(key, in, file.getSize(), kind.mimeType());

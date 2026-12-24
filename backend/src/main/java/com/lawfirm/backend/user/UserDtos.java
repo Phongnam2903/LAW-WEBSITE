@@ -17,9 +17,10 @@ public final class UserDtos {
     }
 
     public record UserResponse(String id, String email, String fullName, RoleName roleId, boolean isActive,
-                               Instant createdAt) {
+                               Instant createdAt, boolean twoFactorEnabled) {
         public static UserResponse of(User u) {
-            return new UserResponse(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.isActive(), u.getCreatedAt());
+            return new UserResponse(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.isActive(), u.getCreatedAt(),
+                    u.isTwoFactorEnabled());
         }
     }
 
@@ -37,11 +38,12 @@ public final class UserDtos {
             @NotNull @Pattern(regexp = PASSWORD_REGEX, message = PASSWORD_MESSAGE) String password) {
     }
 
-    /** Absent fields stay unchanged. */
+    /** Absent fields stay unchanged. {@code resetTwoFactor} helps someone who lost their authenticator. */
     public record UpdateUserRequest(
             @Size(min = 1, max = 255) String fullName,
             RoleName roleId,
             Boolean isActive,
-            @Pattern(regexp = PASSWORD_REGEX, message = PASSWORD_MESSAGE) String password) {
+            @Pattern(regexp = PASSWORD_REGEX, message = PASSWORD_MESSAGE) String password,
+            Boolean resetTwoFactor) {
     }
 }

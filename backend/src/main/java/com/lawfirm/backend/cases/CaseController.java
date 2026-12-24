@@ -5,6 +5,8 @@ import com.lawfirm.backend.cases.CaseDtos.ActivityResponse;
 import com.lawfirm.backend.cases.CaseDtos.CaseDetail;
 import com.lawfirm.backend.cases.CaseDtos.CaseResponse;
 import com.lawfirm.backend.cases.CaseDtos.ConvertLeadRequest;
+import com.lawfirm.backend.cases.CaseDtos.MessageRequest;
+import com.lawfirm.backend.cases.CaseDtos.MessageResponse;
 import com.lawfirm.backend.cases.CaseDtos.UpdateCaseRequest;
 import com.lawfirm.backend.common.response.PageResponse;
 import com.lawfirm.backend.common.security.CurrentUser;
@@ -29,6 +31,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/cases")
 @RequiredArgsConstructor
@@ -40,6 +44,7 @@ public class CaseController {
     private final CaseAccess access;
     private final CaseRepository cases;
     private final CaseActivityRepository activities;
+    private final CaseMessageService messages;
 
     @GetMapping
     public PageResponse<CaseResponse> list(@RequestParam(required = false) CaseStatus status,
@@ -72,5 +77,16 @@ public class CaseController {
     @ResponseStatus(HttpStatus.CREATED)
     public void addActivity(@PathVariable String id, @Valid @RequestBody ActivityRequest request) {
         service.addActivity(id, request.type(), request.details());
+    }
+
+    @GetMapping("/{id}/messages")
+    public List<MessageResponse> messages(@PathVariable String id) {
+        return messages.list(access.get(id).getId()).stream().map(MessageResponse::of).toList();
+    }
+
+    @PostMapping("/{id}/messages")
+    @ResponseStatus(HttpStatus.CREATED)
+    public void sendMessage(@PathVariable String id, @Valid @RequestBody MessageRequest request) {
+        messages.sendFromStaff(id, request.content());
     }
 }

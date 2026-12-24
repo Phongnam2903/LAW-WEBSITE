@@ -41,6 +41,9 @@ public class Document extends BaseEntity {
 
     private long sizeBytes;
 
+    /** Shown to the client in the portal. */
+    private boolean clientVisible;
+
     @Column(columnDefinition = "TIMESTAMP")
     private Instant deletedAt;
 }

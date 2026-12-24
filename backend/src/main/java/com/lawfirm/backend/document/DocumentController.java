@@ -1,5 +1,7 @@
 package com.lawfirm.backend.document;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -7,8 +9,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -52,5 +56,14 @@ public class DocumentController {
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','LEGAL_ASSISTANT')")
     public void delete(@PathVariable String id) {
         service.delete(id);
+    }
+
+    public record UpdateDocumentRequest(@NotNull Boolean clientVisible) {
+    }
+
+    /** Shows the document to the client in the portal, or hides it again. */
+    @PatchMapping("/{id}")
+    public DocumentResponse update(@PathVariable String id, @Valid @RequestBody UpdateDocumentRequest request) {
+        return DocumentResponse.of(service.setClientVisible(id, request.clientVisible()));
     }
 }

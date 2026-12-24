@@ -44,11 +44,11 @@ public class SecurityConfig {
             "/services", "/services/**",
             "/blogs", "/blogs/**",
             "/case-studies", "/case-studies/**",
-            "/media/**",
+            "/media/**", "/search",
     };
 
     private static final String[] PUBLIC_POST_ROUTES = {
-            "/leads",
+            "/leads", "/chat-feedback",
             "/auth/login", "/auth/refresh", "/auth/logout",
             "/auth/forgot-password", "/auth/verify-reset-code", "/auth/reset-password",
     };
@@ -70,6 +70,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health/**", "/actuator/health", "/actuator/info", "/error").permitAll()
                         // The handshake carries no token; StompAuthInterceptor checks it on CONNECT.
                         .requestMatchers("/ws").permitAll()
+                        // Clients are not users: PortalSessionInterceptor checks their own cookie.
+                        .requestMatchers("/portal/**").permitAll()
                         .requestMatchers(HttpMethod.POST, PUBLIC_POST_ROUTES).permitAll()
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET_ROUTES).permitAll()
                         .anyRequest().authenticated())

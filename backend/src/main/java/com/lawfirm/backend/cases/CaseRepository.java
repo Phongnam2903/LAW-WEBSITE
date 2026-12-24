@@ -5,6 +5,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
@@ -40,4 +41,16 @@ public interface CaseRepository extends JpaRepository<LegalCase, String> {
             group by c.status
             """)
     List<Object[]> countByStatus(String lawyer);
+
+    /** The cases a portal visitor may open: theirs by email, and released by staff. */
+    @Query("""
+            select c from LegalCase c
+            where c.deletedAt is null and c.portalEnabled = true and c.lead.email = :email and c.lead.deletedAt is null
+            order by c.openedAt desc
+            """)
+    List<LegalCase> findForClient(String email);
+
+    @Modifying
+    @Query("update LegalCase c set c.portalEnabled = false where c.lead.id = :leadId")
+    void closePortalOfLead(String leadId);
 }

@@ -3,10 +3,12 @@ package com.lawfirm.backend.cms;
 import com.lawfirm.backend.cms.CmsDtos.BlogResponse;
 import com.lawfirm.backend.cms.CmsDtos.CaseStudyResponse;
 import com.lawfirm.backend.cms.CmsDtos.ServiceResponse;
+import com.lawfirm.backend.common.exception.BusinessRuleException;
 import com.lawfirm.backend.common.response.PageResponse;
 import com.lawfirm.backend.seo.SeoService;
 import com.lawfirm.backend.seo.SeoTarget;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -28,6 +30,22 @@ public class PublicContentController {
     private final BlogRepository blogs;
     private final CaseStudyRepository caseStudies;
     private final SeoService seo;
+
+    /** Published content whose title, summary or text contains {@code q}. */
+    public record SearchResult(List<ServiceResponse> services, List<BlogResponse> blogs, List<CaseStudyResponse> caseStudies) {
+    }
+
+    @GetMapping("/search")
+    public SearchResult search(@RequestParam String q) {
+        String term = q.trim();
+        if (term.length() < 2 || term.length() > 100) {
+            throw BusinessRuleException.badRequest("Từ khóa cần 2-100 ký tự");
+        }
+        Limit limit = Limit.of(10);
+        return new SearchResult(services.search(term, limit).stream().map(s -> ServiceResponse.of(s, null)).toList(),
+                blogs.search(term, limit).stream().map(BlogResponse::summaryOf).toList(),
+                caseStudies.search(term, limit).stream().map(c -> CaseStudyResponse.of(c, null)).toList());
+    }
 
     @GetMapping("/services")
     public List<ServiceResponse> services(@RequestParam(required = false) ServiceCategory category) {

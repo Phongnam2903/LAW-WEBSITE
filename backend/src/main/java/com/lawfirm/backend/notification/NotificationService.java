@@ -1,5 +1,6 @@
 package com.lawfirm.backend.notification;
 
+import com.lawfirm.backend.common.config.AppProperties;
 import com.lawfirm.backend.user.User;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -14,8 +15,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import java.util.Collection;
 
 /**
- * Stores each notification, then pushes it over WebSocket once the transaction commits. A user who
- * is offline, or a push that fails, still finds the stored row in the notification centre.
+ * Stores each notification, then pushes it over WebSocket and mails it once the transaction commits.
+ * A user who is offline, or a push that fails, still finds the stored row in the notification centre.
  */
 @Service
 @RequiredArgsConstructor
@@ -29,6 +30,8 @@ public class NotificationService {
     private final NotificationRepository notifications;
     private final SimpMessagingTemplate messaging;
     private final ApplicationEventPublisher events;
+    private final MailOutbox mails;
+    private final AppProperties properties;
 
     @Transactional
     public void notify(Collection<User> recipients, String type, String message, String link) {
@@ -40,6 +43,7 @@ public class NotificationService {
             n.setLink(link);
             notifications.saveAndFlush(n);
             events.publishEvent(new Stored(recipient.getId(), NotificationResponse.of(n)));
+            mails.send(recipient.getEmail(), message, message + ".\n\nMở trong hệ thống: " + properties.siteUrl() + link);
         }
     }
 

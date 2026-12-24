@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Law Firm Management System API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Public and internal REST API of the law firm website, as implemented in backend/.
 
@@ -14,7 +14,8 @@ paths:
     post:
       tags:
         - auth
-      summary: Sign in. The refresh token is set as an HttpOnly cookie.
+      summary: Sign in. The refresh token is set as an HttpOnly cookie. 401 `two_factor_required` asks for `code`,
+        a code from the authenticator app or a recovery code.
       description: 'Allowed: Public.'
       security: []
       requestBody:
@@ -55,6 +56,65 @@ paths:
       summary: End the session of the refresh cookie.
       description: 'Allowed: Public.'
       security: []
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/2fa/setup:
+    post:
+      tags:
+        - auth
+      summary: Start setting up two-step sign-in. Nothing changes until it is enabled.
+      description: 'Allowed: Any signed-in user.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorSetup'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/2fa/enable:
+    post:
+      tags:
+        - auth
+      summary: Turn it on with a code from the authenticator app. The recovery codes are shown once.
+      description: 'Allowed: Any signed-in user.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCode'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCodes'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/2fa/disable:
+    post:
+      tags:
+        - auth
+      summary: Turn it off.
+      description: 'Allowed: Any signed-in user.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordRequest'
       responses:
         '204':
           description: Done
@@ -476,10 +536,25 @@ paths:
       responses:
         '201':
           description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Note'
+        default:
+          $ref: '#/components/responses/Error'
+  /leads/{id}/personal-data:
+    delete:
+      tags:
+        - leads
+      summary: Erase what identifies the person, at their request. This cannot be undone.
+      description: 'Allowed: SUPER_ADMIN.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Done
         default:
           $ref: '#/components/responses/Error'
   /cases:
@@ -625,10 +700,645 @@ paths:
       responses:
         '201':
           description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /cases/{id}/messages:
+    get:
+      tags:
+        - cases
+      summary: The latest messages with the client, newest first.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Activity'
+                type: array
+                items:
+                  $ref: '#/components/schemas/Message'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+        - cases
+      summary: Write to the client, who is told by mail.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageRequest'
+      responses:
+        '201':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /cases/{id}/tasks:
+    post:
+      tags:
+        - cases
+      summary: Add a task, deadline or hearing.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        default:
+          $ref: '#/components/responses/Error'
+  /cases/{id}/invoices:
+    post:
+      tags:
+        - cases
+      summary: Draft an invoice.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvoiceRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        default:
+          $ref: '#/components/responses/Error'
+  /tasks:
+    get:
+      tags:
+        - tasks
+      summary: List tasks by due time.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: caseId
+          in: query
+          schema:
+            type: string
+        - name: mine
+          in: query
+          schema:
+            type: boolean
+        - name: open
+          in: query
+          schema:
+            type: boolean
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Task'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /tasks/{id}:
+    patch:
+      tags:
+        - tasks
+      summary: Change, complete or reopen a task.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags:
+        - tasks
+      summary: Delete a task.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /invoices:
+    get:
+      tags:
+        - invoices
+      summary: List invoices.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: caseId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/InvoiceStatus'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invoice'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /invoices/{id}:
+    patch:
+      tags:
+        - invoices
+      summary: Edit a draft, send it, record the payment or void it.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateInvoiceRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        default:
+          $ref: '#/components/responses/Error'
+  /reports/summary:
+    get:
+      tags:
+        - reports
+      summary: Figures for a period.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        default:
+          $ref: '#/components/responses/Error'
+  /reports/leads.csv:
+    get:
+      tags:
+        - reports
+      summary: The leads of a period, for Excel.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Done
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /chat-feedback:
+    post:
+      tags:
+        - chat-feedback
+      summary: Rate an answer of the AI assistant.
+      description: 'Allowed: Public.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackRequest'
+      responses:
+        '201':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      tags:
+        - chat-feedback
+      summary: Ratings of AI answers.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: helpful
+          in: query
+          schema:
+            type: boolean
+        - name: reviewed
+          in: query
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Feedback'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /chat-feedback/{id}:
+    patch:
+      tags:
+        - chat-feedback
+      summary: Mark as handled.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Feedback'
+        default:
+          $ref: '#/components/responses/Error'
+  /search:
+    get:
+      tags:
+        - search
+      summary: Search published services, articles and case studies.
+      description: 'Allowed: Public.'
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /portal/auth/request-code:
+    post:
+      tags:
+        - portal
+      summary: Mail a sign-in code to a client. Answers the same for unknown addresses.
+      description: 'Allowed: Public.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /portal/auth/sign-in:
+    post:
+      tags:
+        - portal
+      summary: Exchange the code for a session cookie.
+      description: 'Allowed: Public.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PortalSignInRequest'
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /portal/auth/sign-out:
+    post:
+      tags:
+        - portal
+      summary: End the portal session.
+      description: 'Allowed: Public.'
+      security: []
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /portal/overview:
+    get:
+      tags:
+        - portal
+      summary: The client's requests and the cases opened to them.
+      description: 'Allowed: The signed-in client (cookie portal_session), own cases only.'
+      security:
+        - portalSession: []
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PortalOverview'
+        default:
+          $ref: '#/components/responses/Error'
+  /portal/cases/{id}:
+    get:
+      tags:
+        - portal
+      summary: One case as the client may see it.
+      description: 'Allowed: The signed-in client (cookie portal_session), own cases only.'
+      security:
+        - portalSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PortalCase'
+        default:
+          $ref: '#/components/responses/Error'
+  /portal/cases/{id}/messages:
+    post:
+      tags:
+        - portal
+      summary: Write to the lawyers.
+      description: 'Allowed: The signed-in client (cookie portal_session), own cases only.'
+      security:
+        - portalSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageRequest'
+      responses:
+        '201':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /portal/cases/{id}/documents:
+    post:
+      tags:
+        - portal
+      summary: Send a document of at most 25 MB.
+      description: 'Allowed: The signed-in client (cookie portal_session), own cases only.'
+      security:
+        - portalSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /portal/cases/{id}/documents/{documentId}/download:
+    get:
+      tags:
+        - portal
+      summary: A download link that expires after a few minutes.
+      description: 'Allowed: The signed-in client (cookie portal_session), own cases only.'
+      security:
+        - portalSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DownloadUrl'
         default:
           $ref: '#/components/responses/Error'
   /appointments:
@@ -695,7 +1405,7 @@ paths:
     post:
       tags:
         - appointments
-      summary: Schedule an appointment for exactly one lead or case.
+      summary: Schedule an appointment for exactly one lead or case. 409 when a lawyer is busy then, unless `allowOverlap`.
       description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
       security:
         - bearerAuth: []
@@ -832,6 +1542,34 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /documents/{id}:
+    patch:
+      tags:
+        - documents
+      summary: Show a case document to the client, or hide it again.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDocumentRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        default:
+          $ref: '#/components/responses/Error'
     delete:
       tags:
         - documents
@@ -1842,6 +2580,10 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    portalSession:
+      type: apiKey
+      in: cookie
+      name: portal_session
   responses:
     Error:
       description: 400 invalid input, 401 not signed in, 403 not allowed, 404 not found, 409 conflicts with the
@@ -1923,6 +2665,19 @@ components:
         - BLOG
         - CASE_STUDY
         - LAWYER
+    TaskKind:
+      type: string
+      enum:
+        - TASK
+        - DEADLINE
+        - HEARING
+    InvoiceStatus:
+      type: string
+      enum:
+        - DRAFT
+        - SENT
+        - PAID
+        - VOID
     ErrorResponse:
       type: object
       properties:
@@ -1960,6 +2715,8 @@ components:
         createdAt:
           type: string
           format: date-time
+        twoFactorEnabled:
+          type: boolean
     LoginRequest:
       type: object
       required:
@@ -1971,6 +2728,37 @@ components:
           format: email
         password:
           type: string
+        code:
+          type: string
+    TwoFactorSetup:
+      type: object
+      properties:
+        secret:
+          type: string
+        otpauthUri:
+          type: string
+    TwoFactorCode:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          pattern: ^\d{6}$
+    PasswordRequest:
+      type: object
+      required:
+        - password
+      properties:
+        password:
+          type: string
+    RecoveryCodes:
+      type: object
+      properties:
+        recoveryCodes:
+          type: array
+          items:
+            type: string
     TokenResponse:
       type: object
       properties:
@@ -2069,6 +2857,8 @@ components:
           minLength: 10
           maxLength: 72
           description: At least one letter and one digit.
+        resetTwoFactor:
+          type: boolean
     PublicLeadRequest:
       type: object
       required:
@@ -2137,6 +2927,13 @@ components:
           type: string
         assignedTo:
           type: string
+        fullName:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+          format: email
     Lead:
       type: object
       properties:
@@ -2267,6 +3064,8 @@ components:
           type: array
           items:
             type: string
+        portalEnabled:
+          type: boolean
     Case:
       type: object
       properties:
@@ -2298,6 +3097,8 @@ components:
         updatedAt:
           type: string
           format: date-time
+        portalEnabled:
+          type: boolean
     ActivityRequest:
       type: object
       required:
@@ -2351,10 +3152,14 @@ components:
         scheduledAt:
           type: string
           format: date-time
+        durationMinutes:
+          type: integer
         locationOrLink:
           type: string
         notes:
           type: string
+        allowOverlap:
+          type: boolean
     UpdateAppointmentRequest:
       type: object
       properties:
@@ -2365,10 +3170,14 @@ components:
         scheduledAt:
           type: string
           format: date-time
+        durationMinutes:
+          type: integer
         locationOrLink:
           type: string
         notes:
           type: string
+        allowOverlap:
+          type: boolean
     Appointment:
       type: object
       properties:
@@ -2397,6 +3206,12 @@ components:
         scheduledAt:
           type: string
           format: date-time
+        durationMinutes:
+          type: integer
+        attendees:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserSummary'
         locationOrLink:
           type: string
           nullable: true
@@ -2430,6 +3245,15 @@ components:
         uploadedAt:
           type: string
           format: date-time
+        clientVisible:
+          type: boolean
+    UpdateDocumentRequest:
+      type: object
+      required:
+        - clientVisible
+      properties:
+        clientVisible:
+          type: boolean
     DownloadUrl:
       type: object
       properties:
@@ -2758,6 +3582,413 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Appointment'
+    CreateTaskRequest:
+      type: object
+      required:
+        - kind
+        - title
+        - dueAt
+      properties:
+        kind:
+          $ref: '#/components/schemas/TaskKind'
+        title:
+          type: string
+        dueAt:
+          type: string
+          format: date-time
+        assignedTo:
+          type: string
+        clientVisible:
+          type: boolean
+    UpdateTaskRequest:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/TaskKind'
+        title:
+          type: string
+        dueAt:
+          type: string
+          format: date-time
+        assignedTo:
+          type: string
+        clientVisible:
+          type: boolean
+        completed:
+          type: boolean
+    Task:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        caseId:
+          type: string
+          format: uuid
+        caseTitle:
+          type: string
+        kind:
+          $ref: '#/components/schemas/TaskKind'
+        title:
+          type: string
+        dueAt:
+          type: string
+          format: date-time
+        assignedTo:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+        clientVisible:
+          type: boolean
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+    CreateInvoiceRequest:
+      type: object
+      required:
+        - description
+        - amount
+      properties:
+        description:
+          type: string
+        amount:
+          type: integer
+        dueDate:
+          type: string
+          format: date
+    UpdateInvoiceRequest:
+      type: object
+      properties:
+        description:
+          type: string
+        amount:
+          type: integer
+        dueDate:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/InvoiceStatus'
+    PaymentInfo:
+      type: object
+      properties:
+        bankName:
+          type: string
+        accountNumber:
+          type: string
+        accountName:
+          type: string
+        note:
+          type: string
+        qr:
+          type: string
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        caseId:
+          type: string
+          format: uuid
+        caseTitle:
+          type: string
+        clientName:
+          type: string
+        code:
+          type: string
+        description:
+          type: string
+        amount:
+          type: integer
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+        status:
+          $ref: '#/components/schemas/InvoiceStatus'
+        sentAt:
+          type: string
+          format: date-time
+          nullable: true
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        payment:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/PaymentInfo'
+    MessageRequest:
+      type: object
+      required:
+        - content
+      properties:
+        content:
+          type: string
+    Message:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    LawyerWorkload:
+      type: object
+      properties:
+        name:
+          type: string
+        openCases:
+          type: integer
+        closedCases:
+          type: integer
+        assignedLeads:
+          type: integer
+    Report:
+      type: object
+      properties:
+        leads:
+          type: integer
+        convertedLeads:
+          type: integer
+        leadsByStatus:
+          type: object
+          additionalProperties:
+            type: integer
+        leadsBySource:
+          type: object
+          additionalProperties:
+            type: integer
+        leadsByPracticeArea:
+          type: object
+          additionalProperties:
+            type: integer
+        leadsOverTime:
+          type: object
+          additionalProperties:
+            type: integer
+        casesOpened:
+          type: integer
+        casesClosed:
+          type: integer
+        paidAmount:
+          type: integer
+        outstandingAmount:
+          type: integer
+        lawyers:
+          type: array
+          items:
+            $ref: '#/components/schemas/LawyerWorkload'
+    FeedbackRequest:
+      type: object
+      required:
+        - helpful
+        - question
+        - answer
+      properties:
+        helpful:
+          type: boolean
+        question:
+          type: string
+        answer:
+          type: string
+        comment:
+          type: string
+    ReviewRequest:
+      type: object
+      required:
+        - reviewed
+      properties:
+        reviewed:
+          type: boolean
+    Feedback:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        helpful:
+          type: boolean
+        question:
+          type: string
+        answer:
+          type: string
+        comment:
+          type: string
+          nullable: true
+        reviewed:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    SearchResult:
+      type: object
+      properties:
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/Service'
+        blogs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Blog'
+        caseStudies:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseStudy'
+    PortalSignInRequest:
+      type: object
+      required:
+        - email
+        - code
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          type: string
+          pattern: ^\d{6}$
+    PortalRequest:
+      type: object
+      properties:
+        referenceCode:
+          type: string
+        status:
+          $ref: '#/components/schemas/LeadStatus'
+        practiceArea:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    PortalCaseSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/CaseStatus'
+        referenceCode:
+          type: string
+        openedAt:
+          type: string
+          format: date-time
+    PortalOverview:
+      type: object
+      properties:
+        email:
+          type: string
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortalRequest'
+        cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortalCaseSummary'
+    PortalAppointment:
+      type: object
+      properties:
+        appointmentType:
+          $ref: '#/components/schemas/AppointmentType'
+        status:
+          $ref: '#/components/schemas/AppointmentStatus'
+        scheduledAt:
+          type: string
+          format: date-time
+        durationMinutes:
+          type: integer
+        locationOrLink:
+          type: string
+          nullable: true
+    PortalMilestone:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/TaskKind'
+        title:
+          type: string
+        dueAt:
+          type: string
+          format: date-time
+        completed:
+          type: boolean
+    PortalDocument:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        originalName:
+          type: string
+        sizeBytes:
+          type: integer
+        fromClient:
+          type: boolean
+        uploadedAt:
+          type: string
+          format: date-time
+    PortalMessage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        authorName:
+          type: string
+          nullable: true
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    PortalCase:
+      type: object
+      properties:
+        summary:
+          $ref: '#/components/schemas/PortalCaseSummary'
+        lawyers:
+          type: array
+          items:
+            type: string
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+        appointments:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortalAppointment'
+        milestones:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortalMilestone'
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortalDocument'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortalMessage'
+        invoices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invoice'
     Notification:
       type: object
       properties:

@@ -42,6 +42,9 @@ public class LegalCase extends UpdatableEntity {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     private CaseStatus status = CaseStatus.OPEN;
 
+    /** Lets whoever controls the lead's email open the case in the client portal. */
+    private boolean portalEnabled;
+
     @Column(columnDefinition = "TIMESTAMP")
     private Instant openedAt;
 

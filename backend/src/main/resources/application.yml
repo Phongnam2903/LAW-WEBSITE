@@ -37,6 +37,10 @@ management:
     web:
       exposure:
         include: health,info
+  health:
+    # A mail server that is briefly away must not get the API restarted.
+    mail:
+      enabled: false
   endpoint:
     health:
       show-details: when-authorized

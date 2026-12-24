@@ -41,6 +41,7 @@ public class DocumentService {
     private final StorageService storage;
     private final UserRepository users;
     private final AuditService audit;
+    private final VirusScanner scanner;
 
     /** A case also shows the files that came with its original lead. */
     public List<Document> list(String caseId, String leadId) {
@@ -69,9 +70,50 @@ public class DocumentService {
         return document;
     }
 
+    /** What the client sends in, they may also see. */
     @Transactional
     public void attachFromGuest(Lead lead, MultipartFile file) {
-        store(null, lead.getId(), null, file);
+        store(null, lead.getId(), null, file).setClientVisible(true);
+    }
+
+    @Transactional
+    public Document uploadFromClient(LegalCase legalCase, MultipartFile file) {
+        Document document = store(legalCase.getId(), null, null, file);
+        document.setClientVisible(true);
+        audit.record("UPLOAD", "DOCUMENT", document.getId(), null, Map.of("name", document.getOriginalName(), "by", "CLIENT"));
+        return document;
+    }
+
+    public List<Document> listForClient(LegalCase legalCase) {
+        return documents.findActive(legalCase.getId(), legalCase.getLead().getId()).stream()
+                .filter(Document::isClientVisible).toList();
+    }
+
+    @Transactional
+    public URL downloadUrlForClient(LegalCase legalCase, String id) {
+        Document document = listForClient(legalCase).stream().filter(d -> d.getId().equals(id)).findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu"));
+        audit.record("CLIENT_DOWNLOAD", "DOCUMENT", id, null, null);
+        return storage.presignedDownloadUrl(document.getStorageKey(), document.getOriginalName(), DOWNLOAD_LINK_TTL);
+    }
+
+    @Transactional
+    public Document setClientVisible(String id, boolean visible) {
+        Document document = getPermitted(id);
+        if (document.isClientVisible() != visible) {
+            document.setClientVisible(visible);
+            audit.record("UPDATE", "DOCUMENT", id, Map.of("clientVisible", !visible), Map.of("clientVisible", visible));
+        }
+        return document;
+    }
+
+    /** Removes the files of a lead for good, stored objects included. */
+    @Transactional
+    public void erase(Lead lead) {
+        for (Document document : documents.findByLeadId(lead.getId())) {
+            storage.delete(document.getStorageKey());
+            documents.delete(document);
+        }
     }
 
     @Transactional
@@ -112,6 +154,7 @@ public class DocumentService {
 
     private Document store(String caseId, String leadId, User uploader, MultipartFile file) {
         FileInspector.Kind kind = FileInspector.inspect(file, FileInspector.DOCUMENTS);
+        scanner.requireClean(file);
         String folder = caseId != null ? "cases/" + caseId : "leads/" + leadId;
         Document document = new Document();
         document.setCaseId(caseId);

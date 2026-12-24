@@ -1,12 +1,17 @@
 package com.lawfirm.backend.lead;
 
 import com.lawfirm.backend.audit.AuditService;
+import com.lawfirm.backend.cases.CaseRepository;
 import com.lawfirm.backend.common.exception.BusinessRuleException;
 import com.lawfirm.backend.common.security.CurrentUser;
+import com.lawfirm.backend.common.util.OfficeTime;
+import com.lawfirm.backend.common.util.ReferenceCodes;
 import com.lawfirm.backend.document.DocumentService;
 import com.lawfirm.backend.lead.LeadDtos.InternalLeadRequest;
 import com.lawfirm.backend.lead.LeadDtos.PublicLeadRequest;
 import com.lawfirm.backend.lead.LeadDtos.UpdateLeadRequest;
+import com.lawfirm.backend.notification.MailOutbox;
+import com.lawfirm.backend.notification.NotificationRepository;
 import com.lawfirm.backend.notification.NotificationService;
 import com.lawfirm.backend.user.RoleName;
 import com.lawfirm.backend.user.User;
@@ -20,19 +25,16 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.security.SecureRandom;
 import java.time.Instant;
-import java.time.Year;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
 public class LeadService {
-
-    /** No 0/O or 1/I: people read the code out over the phone. */
-    private static final String CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
     private final LeadRepository leads;
     private final LeadNoteRepository notes;
@@ -43,7 +45,9 @@ public class LeadService {
     private final NotificationService notifications;
     private final AuditService audit;
     private final ApplicationEventPublisher events;
-    private final SecureRandom random = new SecureRandom();
+    private final MailOutbox mails;
+    private final NotificationRepository sentNotifications;
+    private final CaseRepository cases;
 
     @Transactional
     public Lead submit(PublicLeadRequest request, MultipartFile attachment) {
@@ -56,6 +60,10 @@ public class LeadService {
         if (attachment != null && !attachment.isEmpty()) {
             documents.attachFromGuest(lead, attachment);
         }
+        // The address is unverified, so the mail repeats nothing the sender typed.
+        mails.send(lead.getEmail(), "Đã nhận yêu cầu tư vấn " + lead.getReferenceCode(),
+                "Chúng tôi đã nhận yêu cầu tư vấn mang mã " + lead.getReferenceCode()
+                        + ". Luật sư sẽ liên hệ lại với Quý khách.\n\nNếu Quý khách không gửi yêu cầu này, vui lòng bỏ qua email.");
         events.publishEvent(new LeadCreatedEvent(lead.getId(), lead.getFullName(), lead.getUrgency()));
         return lead;
     }
@@ -77,6 +85,7 @@ public class LeadService {
     public Lead update(String id, UpdateLeadRequest request) {
         Lead lead = access.lock(id);
         Map<String, Object> before = snapshot(lead);
+        changeContact(lead, request);
         if (request.assignedTo() != null) {
             assign(lead, request.assignedTo());
         }
@@ -94,6 +103,52 @@ public class LeadService {
     public void addNote(String id, String content) {
         Lead lead = access.get(id);
         notes.save(new LeadNote(lead.getId(), users.getReferenceById(CurrentUser.require().id()), content.trim()));
+    }
+
+    /** The audit row names no values, so erasing a lead later leaves none of them behind. */
+    private void changeContact(Lead lead, UpdateLeadRequest request) {
+        if (request.fullName() == null && request.phone() == null && request.email() == null) {
+            return;
+        }
+        audit.record("UPDATE_CONTACT", "LEAD", lead.getId(), null, null);
+        if (request.fullName() != null) {
+            lead.setFullName(request.fullName().trim());
+        }
+        if (request.phone() != null) {
+            lead.setPhone(normalizePhone(request.phone()));
+        }
+        if (request.email() != null) {
+            String email = StringUtils.hasText(request.email()) ? UserService.normalizeEmail(request.email()) : null;
+            if (!Objects.equals(email, lead.getEmail())) {
+                lead.setEmail(email);
+                cases.closePortalOfLead(lead.getId());
+            }
+        }
+    }
+
+    /**
+     * Answers a client's request to have their data deleted: the lead keeps its status, source and
+     * dates for the statistics and loses everything about the person. This cannot be undone.
+     */
+    @Transactional
+    public void erase(String id) {
+        Lead lead = access.lock(id);
+        if (cases.findIdByLeadId(id).isPresent()) {
+            throw BusinessRuleException.conflict("Yêu cầu đã thành hồ sơ vụ việc nên phải lưu theo quy định, không xóa được");
+        }
+        documents.erase(lead);
+        notes.deleteByLeadId(id);
+        sentNotifications.deleteByLink("/admin/leads/" + id);
+        lead.setFullName("(Đã xóa theo yêu cầu)");
+        lead.setPhone(null);
+        lead.setEmail(null);
+        lead.setIssueDescription(null);
+        lead.setPreferredTime(null);
+        if (lead.getStatus() != LeadStatus.LOST) {
+            lead.setStatus(LeadStatus.LOST);
+        }
+        lead.setLostReason("Đã xóa dữ liệu theo yêu cầu của khách");
+        audit.record("ERASE", "LEAD", id, null, null);
     }
 
     private void assign(Lead lead, String assigneeId) {
@@ -137,7 +192,7 @@ public class LeadService {
         Lead lead = new Lead();
         lead.setReferenceCode(newReferenceCode());
         lead.setFullName(fullName.trim());
-        lead.setPhone(StringUtils.hasText(phone) ? phone.replaceAll("[\\s\\-().]", "") : null);
+        lead.setPhone(normalizePhone(phone));
         lead.setEmail(StringUtils.hasText(email) ? UserService.normalizeEmail(email) : null);
         lead.setIssueDescription(issue.trim());
         lead.setPracticeArea(practiceArea);
@@ -146,12 +201,12 @@ public class LeadService {
         return lead;
     }
 
-    private String newReferenceCode() {
-        StringBuilder code = new StringBuilder("NH").append(Year.now().getValue()).append('-');
-        for (int i = 0; i < 6; i++) {
-            code.append(CODE_ALPHABET.charAt(random.nextInt(CODE_ALPHABET.length())));
-        }
-        return code.toString();
+    private static String normalizePhone(String phone) {
+        return StringUtils.hasText(phone) ? phone.replaceAll("[\\s\\-().]", "") : null;
+    }
+
+    private static String newReferenceCode() {
+        return "NH" + LocalDate.now(OfficeTime.ZONE).getYear() + "-" + ReferenceCodes.random(6);
     }
 
     private static Map<String, Object> snapshot(Lead lead) {

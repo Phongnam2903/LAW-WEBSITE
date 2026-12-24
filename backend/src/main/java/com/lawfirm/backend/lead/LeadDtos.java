@@ -54,8 +54,14 @@ public final class LeadDtos {
             LeadUrgency urgency) {
     }
 
-    /** Absent fields stay unchanged; an empty {@code assignedTo} removes the assignment. */
-    public record UpdateLeadRequest(LeadStatus status, @Size(max = 500) String lostReason, String assignedTo) {
+    /**
+     * Absent fields stay unchanged; an empty {@code assignedTo} removes the assignment. Changing the
+     * email closes the client portal of the lead's case until staff open it again.
+     */
+    public record UpdateLeadRequest(LeadStatus status, @Size(max = 500) String lostReason, String assignedTo,
+                                    @Size(min = 1, max = 255) String fullName,
+                                    @Pattern(regexp = PHONE, message = "Số điện thoại không hợp lệ") String phone,
+                                    @Email(message = "Email không hợp lệ") @Size(max = 255) String email) {
     }
 
     public record NoteRequest(@NotBlank @Size(max = 5000) String content) {

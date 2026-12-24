@@ -9,4 +9,6 @@ public interface LeadNoteRepository extends JpaRepository<LeadNote, String> {
 
     @EntityGraph(attributePaths = "author")
     List<LeadNote> findByLeadIdOrderByCreatedAtDesc(String leadId);
+
+    void deleteByLeadId(String leadId);
 }

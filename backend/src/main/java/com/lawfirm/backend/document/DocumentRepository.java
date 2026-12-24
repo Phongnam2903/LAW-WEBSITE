@@ -19,4 +19,7 @@ public interface DocumentRepository extends JpaRepository<Document, String> {
 
     @Query("select d from Document d where d.id = :id and d.deletedAt is null")
     Optional<Document> findActive(String id);
+
+    /** Hidden documents included. */
+    List<Document> findByLeadId(String leadId);
 }

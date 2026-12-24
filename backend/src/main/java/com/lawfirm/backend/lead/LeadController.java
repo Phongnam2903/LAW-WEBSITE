@@ -25,6 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -119,5 +120,13 @@ public class LeadController {
     @PreAuthorize(STAFF)
     public void addNote(@PathVariable String id, @Valid @RequestBody NoteRequest request) {
         service.addNote(id, request.content());
+    }
+
+    /** Deletes the personal data of a lead for good, at the client's request. */
+    @DeleteMapping("/{id}/personal-data")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public void erase(@PathVariable String id) {
+        service.erase(id);
     }
 }

@@ -3,11 +3,13 @@ package com.lawfirm.backend.cases;
 import com.lawfirm.backend.audit.AuditService;
 import com.lawfirm.backend.cases.CaseDtos.ConvertLeadRequest;
 import com.lawfirm.backend.cases.CaseDtos.UpdateCaseRequest;
+import com.lawfirm.backend.common.config.AppProperties;
 import com.lawfirm.backend.common.exception.BusinessRuleException;
 import com.lawfirm.backend.common.security.CurrentUser;
 import com.lawfirm.backend.lead.Lead;
 import com.lawfirm.backend.lead.LeadAccess;
 import com.lawfirm.backend.lead.LeadStatus;
+import com.lawfirm.backend.notification.MailOutbox;
 import com.lawfirm.backend.notification.NotificationService;
 import com.lawfirm.backend.user.RoleName;
 import com.lawfirm.backend.user.User;
@@ -39,6 +41,8 @@ public class CaseService {
     private final UserService userService;
     private final NotificationService notifications;
     private final AuditService audit;
+    private final MailOutbox mails;
+    private final AppProperties properties;
 
     /** The case and the lead's CONVERTED status commit together; the unique lead_id is the last guard. */
     @Transactional
@@ -81,6 +85,9 @@ public class CaseService {
         if (request.lawyerIds() != null) {
             reassign(legalCase, request.lawyerIds());
         }
+        if (request.portalEnabled() != null && request.portalEnabled() != legalCase.isPortalEnabled()) {
+            setPortalEnabled(legalCase, request.portalEnabled());
+        }
         if (request.status() != null && request.status() != legalCase.getStatus()) {
             changeStatus(legalCase, request.status());
         }
@@ -114,6 +121,19 @@ public class CaseService {
         legalCase.setStatus(target);
         legalCase.setClosedAt(target == CaseStatus.CLOSED ? Instant.now() : null);
         log(legalCase, CaseActivity.Type.STATUS_CHANGE, current + " → " + target);
+    }
+
+    private void setPortalEnabled(LegalCase legalCase, boolean enabled) {
+        String email = legalCase.getLead().getEmail();
+        if (enabled && !StringUtils.hasText(email)) {
+            throw BusinessRuleException.conflict("Yêu cầu tư vấn chưa có email của khách");
+        }
+        legalCase.setPortalEnabled(enabled);
+        if (enabled) {
+            mails.send(email, "Theo dõi hồ sơ trực tuyến",
+                    "Quý khách có thể theo dõi tiến độ hồ sơ, tài liệu và nhắn tin với luật sư tại:\n"
+                            + properties.siteUrl() + "/portal\n\nĐăng nhập bằng chính địa chỉ email này, không cần mật khẩu.");
+        }
     }
 
     private void reassign(LegalCase legalCase, Set<String> lawyerIds) {
@@ -151,6 +171,7 @@ public class CaseService {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("title", c.getTitle());
         values.put("status", c.getStatus());
+        values.put("portalEnabled", c.isPortalEnabled());
         values.put("lawyerIds", c.getLawyers().stream().map(User::getId).sorted().toList());
         return values;
     }

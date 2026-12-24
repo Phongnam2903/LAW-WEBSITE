@@ -25,6 +25,15 @@ public class User extends UpdatableEntity {
 
     private String passwordHash;
 
+    /** Encrypted; see TwoFactorService. Without {@link #totpEnabledAt}, the setup was never finished. */
+    private String totpSecret;
+
+    @Column(columnDefinition = "TIMESTAMP")
+    private Instant totpEnabledAt;
+
+    @Column(updatable = false)
+    private long totpLastStep;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "role_id", length = 50)
@@ -35,6 +44,10 @@ public class User extends UpdatableEntity {
 
     @Column(columnDefinition = "TIMESTAMP")
     private Instant deletedAt;
+
+    public boolean isTwoFactorEnabled() {
+        return totpEnabledAt != null;
+    }
 
     public boolean canSignIn() {
         return active && deletedAt == null;

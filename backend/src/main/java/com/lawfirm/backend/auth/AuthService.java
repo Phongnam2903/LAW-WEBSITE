@@ -6,6 +6,7 @@ import com.lawfirm.backend.common.exception.BusinessRuleException;
 import com.lawfirm.backend.common.security.CurrentUser;
 import com.lawfirm.backend.common.security.RateLimiter;
 import com.lawfirm.backend.common.util.Hashes;
+import com.lawfirm.backend.common.util.SixDigitCode;
 import com.lawfirm.backend.user.User;
 import com.lawfirm.backend.user.UserRepository;
 import com.lawfirm.backend.user.UserService;
@@ -44,6 +45,7 @@ public class AuthService {
     private final MailSenderService mail;
     private final AuditService audit;
     private final RateLimiter rateLimiter;
+    private final TwoFactorService twoFactor;
     private final AppProperties properties;
     private final SecureRandom random = new SecureRandom();
 
@@ -51,7 +53,7 @@ public class AuthService {
     }
 
     @Transactional(noRollbackFor = BusinessRuleException.class)
-    public Session login(String rawEmail, String password, String ip) {
+    public Session login(String rawEmail, String password, String code, String ip) {
         String email = UserService.normalizeEmail(rawEmail);
         String limitKey = "login:" + ip + ":" + email;
         rateLimiter.hit(limitKey, MAX_FAILED_LOGINS, LOGIN_WINDOW);
@@ -67,6 +69,9 @@ public class AuthService {
             throw BusinessRuleException.unauthorized(BAD_CREDENTIALS);
         }
         rateLimiter.reset(limitKey);
+        if (user.isTwoFactorEnabled()) {
+            twoFactor.requireCode(user, code);
+        }
         audit.recordAs(user.getId(), "LOGIN", "USER", user.getId(), null, null);
         return openSession(user);
     }
@@ -109,7 +114,7 @@ public class AuthService {
         rateLimiter.hit("forgot-ip:" + ip, 10, Duration.ofHours(1));
         rateLimiter.hit("forgot-email:" + email, 3, Duration.ofMinutes(15));
         users.findByEmail(email).filter(User::canSignIn).ifPresent(user -> {
-            String code = "%06d".formatted(random.nextInt(1_000_000));
+            String code = SixDigitCode.next();
             resetCodes.deleteByUserId(user.getId());
             PasswordResetCode reset = new PasswordResetCode();
             reset.setUserId(user.getId());
@@ -148,9 +153,8 @@ public class AuthService {
         return reset;
     }
 
-    /** Keyed with the server secret: a bare hash of six digits could be reversed by trying them all. */
     private String hashCode(User user, String code) {
-        return Hashes.sha256(properties.security().jwtSecret() + ":" + user.getId() + ":" + code);
+        return SixDigitCode.hash(properties.security().jwtSecret(), user.getId(), code);
     }
 
     private void setPassword(User user, String newPassword, String auditAction) {

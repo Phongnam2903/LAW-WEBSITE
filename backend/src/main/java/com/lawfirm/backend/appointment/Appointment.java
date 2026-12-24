@@ -18,6 +18,9 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.List;
 
 /** Belongs to exactly one of a lead or a case. */
 @Getter
@@ -46,12 +49,34 @@ public class Appointment extends UpdatableEntity {
     @Column(columnDefinition = "TIMESTAMP")
     private Instant scheduledAt;
 
+    private int durationMinutes = 60;
+
     private String locationOrLink;
 
     @Column(columnDefinition = "TEXT")
     private String notes;
 
+    @Column(columnDefinition = "TIMESTAMP")
+    private Instant remindedAt;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by", columnDefinition = "CHAR(36)")
     private User createdBy;
+
+    public Instant endsAt() {
+        return scheduledAt.plus(durationMinutes, ChronoUnit.MINUTES);
+    }
+
+    /** The lead behind the appointment, whether it is booked on the lead itself or on its case. */
+    public Lead client() {
+        return lead != null ? lead : legalCase.getLead();
+    }
+
+    /** The staff who attend. */
+    public Collection<User> attendees() {
+        if (legalCase != null) {
+            return legalCase.getLawyers();
+        }
+        return lead.getAssignedTo() == null ? List.of() : List.of(lead.getAssignedTo());
+    }
 }

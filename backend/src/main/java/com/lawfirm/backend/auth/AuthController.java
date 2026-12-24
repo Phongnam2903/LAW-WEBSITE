@@ -1,8 +1,11 @@
 package com.lawfirm.backend.auth;
 
 import com.lawfirm.backend.auth.AuthDtos.ChangePasswordRequest;
+import com.lawfirm.backend.auth.AuthDtos.DisableTwoFactorRequest;
+import com.lawfirm.backend.auth.AuthDtos.EnableTwoFactorRequest;
 import com.lawfirm.backend.auth.AuthDtos.ForgotPasswordRequest;
 import com.lawfirm.backend.auth.AuthDtos.LoginRequest;
+import com.lawfirm.backend.auth.AuthDtos.RecoveryCodesResponse;
 import com.lawfirm.backend.auth.AuthDtos.ResetPasswordRequest;
 import com.lawfirm.backend.auth.AuthDtos.TokenResponse;
 import com.lawfirm.backend.auth.AuthDtos.VerifyCodeRequest;
@@ -37,11 +40,13 @@ public class AuthController {
 
     private final AuthService service;
     private final UserService users;
+    private final TwoFactorService twoFactor;
     private final AppProperties properties;
 
     @PostMapping("/login")
     public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        return withSession(service.login(request.email(), request.password(), http.getRemoteAddr()));
+        return withSession(service.login(request.email(), request.password(), request.code(),
+                http.getRemoteAddr()));
     }
 
     @PostMapping("/refresh")
@@ -68,6 +73,23 @@ public class AuthController {
     @PostMapping("/change-password")
     public ResponseEntity<TokenResponse> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         return withSession(service.changePassword(request.currentPassword(), request.newPassword()));
+    }
+
+    @PostMapping("/2fa/setup")
+    public ResponseEntity<TwoFactorService.Setup> setUpTwoFactor() {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(twoFactor.begin());
+    }
+
+    @PostMapping("/2fa/enable")
+    public ResponseEntity<RecoveryCodesResponse> enableTwoFactor(@Valid @RequestBody EnableTwoFactorRequest request) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(new RecoveryCodesResponse(twoFactor.enable(request.code())));
+    }
+
+    @PostMapping("/2fa/disable")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void disableTwoFactor(@Valid @RequestBody DisableTwoFactorRequest request) {
+        twoFactor.disable(request.password());
     }
 
     @PostMapping("/forgot-password")
