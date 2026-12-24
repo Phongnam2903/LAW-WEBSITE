@@ -15,6 +15,7 @@ A public marketing site plus an internal case/lead/appointment management back o
 
 - [`docs/implementation-decisions.md`](docs/implementation-decisions.md) — defaults the code uses for questions the firm has not answered yet
 - [`docs/10-openapi.yaml`](docs/10-openapi.yaml) — REST API
+- [`docs/deployment.md`](docs/deployment.md) — putting the site on a server, backups and operations (Vietnamese)
 
 ## Project Status
 
@@ -27,20 +28,22 @@ Phase 4 — Business Features: Implemented; not deployed. The defaults in `docs/
 
 Requires Docker Desktop running. Java/Maven are optional — the backend can run entirely through Docker if you don't have a local JDK.
 
-### 1. Start infrastructure (MySQL + MinIO)
+### 1. Start infrastructure (MySQL, MinIO, Mailpit)
 
 ```powershell
-docker compose up -d mysql minio minio-init
+docker compose up -d mysql minio minio-init mailpit
 ```
 
-MySQL is published on host port **3307** (not 3306), to avoid clashing with any MySQL you may already have running locally. MinIO API is on 9000, console on 9001.
+MySQL is published on host port **3307** (not 3306), to avoid clashing with any MySQL you may already have running locally. MinIO API is on 9000, console on 9001. Mailpit catches the emails the backend sends: read them at `http://localhost:8025`.
 
 ### 2. Run the backend
 
-With a local JDK 17 installed:
+With a local JDK 17 installed (without the two `SPRING_MAIL_*` lines, emails are printed in the log instead):
 
 ```powershell
 cd backend
+$env:SPRING_MAIL_HOST = "localhost"
+$env:SPRING_MAIL_PORT = "1025"
 .\mvnw.cmd spring-boot:run
 ```
 
@@ -79,9 +82,9 @@ npm install
 npm run dev
 ```
 
-Opens at `http://localhost:3000`; staff sign in at `/login`.
+Opens at `http://localhost:3000`; staff sign in at `/login`, clients at `/portal`.
 
-The `local` profile creates demo accounts and sample content on the first start: `admin@`, `lawyer@`, `assistant@` and `content@lawfirm.test`. Their password is `DEMO_PASSWORD` (default in `backend/src/main/resources/application-local.yml`). Password-reset codes are printed in the backend log.
+The `local` profile creates demo accounts and sample content on the first start: `admin@`, `lawyer@`, `assistant@` and `content@lawfirm.test`. Their password is `DEMO_PASSWORD` (default in `backend/src/main/resources/application-local.yml`).
 
 ### 4. Run the AI agent
 

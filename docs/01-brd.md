@@ -138,6 +138,9 @@ Phase 1 business scope covers the public law-firm website and the internal capab
 | `LI-07` | AI legal assistant                      |
 | `LI-08` | Advanced analytics                      |
 
+Later, at the owner's request, `LI-02` and `LI-07` were built, and basic reports cover part of `LI-08`; see
+[implementation-decisions.md](implementation-decisions.md).
+
 Corporate Legal Services may appear in public navigation to establish expansion readiness, but advanced B2B workflows are future scope. Undefined rules such as the final case lifecycle, detailed Lead-to-Case conversion, and optional external notification channels must not be treated as business commitments until the corresponding open questions are resolved.
 
 ## 7. Business Actors and Responsibilities

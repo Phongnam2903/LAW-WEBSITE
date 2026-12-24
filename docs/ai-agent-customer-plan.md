@@ -96,7 +96,7 @@ Hệ thống AI Trợ lý Pháp lý phục vụ trực tiếp cho **khách hàng
 - [ ] **4.3. Kiểm thử Tự động & Tối ưu Hiệu năng:**
   - [x] Chạy kiểm tra Frontend: `npm run lint` & `npm run typecheck` đạt 0 lỗi.
   - [x] Chạy kiểm tra AI Agent: `ruff check src/ tests/` đạt chuẩn PEP 8 & Python 3.11+.
-  - [ ] Kiểm thử thời gian phản hồi: Đảm bảo thời gian sinh câu trả lời luôn $\le 2$ giây. *(Chưa đạt: hai câu đo thử ngày 2026-12-25 mất khoảng 11 giây.)*
+  - [ ] Kiểm thử thời gian phản hồi: Đảm bảo thời gian sinh câu trả lời luôn $\le 2$ giây. *(Chưa đạt. Câu trả lời giờ hiện dần: ba câu đo thử ngày 2026-12-25 có chữ đầu tiên sau 3,5 đến 11,4 giây và xong sau 4,5 đến 12,5 giây; phần tra cứu giảm từ 3,95 còn 0,14 giây, thời gian còn lại là chờ Gemini.)*
   - [x] Kiểm thử E2E: Quy trình từ lúc khách hàng hỏi trên Chatbot Widget $\rightarrow$ Sang trang `/chat` $\rightarrow$ Chuyển dữ liệu sang trang Đặt lịch `/consultation`.
 
 ---
