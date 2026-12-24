@@ -1,17 +1,19 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { Menu, Sparkles, X } from "lucide-react";
 import { FadeIn } from "@/components/ui/FadeIn";
 import { AnimatedHeading } from "@/components/ui/AnimatedHeading";
+import { NAV_LINKS } from "@/lib/site";
 
 // Temporary visual background — swap the URL when a final brand video is sourced.
 const HERO_VIDEO_URL =
   "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260403_050628_c4e32401-fab4-4a27-b7a8-6e9291cd5959.mp4";
 
-const NAV_LINKS = ["Giới thiệu", "Lĩnh vực hành nghề", "Đội ngũ luật sư", "Liên hệ"];
-
 export function HeroSection() {
+  const [menuOpen, setMenuOpen] = useState(false);
+
   return (
     <div className="relative h-screen w-full overflow-hidden bg-black">
       <video
@@ -27,21 +29,21 @@ export function HeroSection() {
       <div className="relative flex h-full flex-col text-white">
         <nav className="px-6 pt-6 md:px-12 lg:px-16">
           <div className="liquid-glass flex items-center justify-between rounded-xl px-4 py-2">
-            <span className="text-2xl font-semibold tracking-tight">Luật Nghiệp Hưng</span>
+            <span className="whitespace-nowrap text-base font-semibold sm:text-2xl tracking-tight">Luật Nghiệp Hưng</span>
 
-            <div className="hidden items-center gap-8 md:flex">
+            <div className="hidden items-center gap-6 xl:flex">
               {NAV_LINKS.map((link) => (
-                <a
-                  key={link}
-                  href="#"
-                  className="text-sm transition-colors hover:text-gray-300"
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="whitespace-nowrap text-sm transition-colors hover:text-gray-300"
                 >
-                  {link}
-                </a>
+                  {link.label}
+                </Link>
               ))}
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
               <Link
                 href="/chat"
                 className="hidden items-center gap-1.5 rounded-lg border border-gold-600/40 bg-gold-600/10 px-3.5 py-2 text-xs font-semibold text-gold-600 transition-colors hover:bg-gold-600 hover:text-navy-900 md:inline-flex"
@@ -53,16 +55,34 @@ export function HeroSection() {
                 href="/login"
                 className="hidden rounded-lg border border-white/30 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-white hover:text-black sm:inline-flex"
               >
-                Đăng nhập
+                Nhân sự
               </Link>
               <Link
                 href="/consultation"
-                className="rounded-lg bg-white px-6 py-2 text-sm font-medium text-black transition-colors hover:bg-gray-100"
+                className="whitespace-nowrap rounded-lg bg-white px-3 py-2 text-xs sm:px-6 sm:text-sm font-medium text-black transition-colors hover:bg-gray-100"
               >
                 Đặt lịch tư vấn
               </Link>
+              <button
+                type="button"
+                onClick={() => setMenuOpen(!menuOpen)}
+                aria-expanded={menuOpen}
+                aria-label={menuOpen ? "Đóng menu" : "Mở menu"}
+                className="rounded-lg p-2 hover:bg-white/10 xl:hidden"
+              >
+                {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </button>
             </div>
           </div>
+          {menuOpen && (
+            <div className="mt-2 grid gap-1 rounded-xl bg-navy-900/95 p-4 xl:hidden">
+              {[...NAV_LINKS, { label: "Trợ lý AI", href: "/chat" }].map((link) => (
+                <Link key={link.href} href={link.href} className="rounded-lg px-3 py-2 text-sm hover:bg-white/10">
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+          )}
         </nav>
 
         <div className="flex flex-1 flex-col justify-end px-6 pb-12 md:px-12 lg:px-16 lg:pb-16">

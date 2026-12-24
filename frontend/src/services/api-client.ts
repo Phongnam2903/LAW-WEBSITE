@@ -29,20 +29,25 @@ export async function apiRequest<TResponse>(
   path: string,
   { body, accessToken, headers, ...init }: ApiRequestOptions = {}
 ): Promise<TResponse> {
+  // The browser sets the multipart boundary itself, so FormData goes without a Content-Type.
+  const isForm = body instanceof FormData;
   const response = await fetch(`${env.apiBaseUrl}${API_VERSION_PREFIX}${path}`, {
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      ...(isForm ? {} : { "Content-Type": "application/json" }),
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       ...headers,
     },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
+  }).catch(() => {
+    throw new ApiError({ error: "network_error", message: "Không kết nối được máy chủ. Vui lòng thử lại.", status: 0 });
   });
 
   if (response.status === 204) {
     return undefined as TResponse;
   }
 
+  // Some successful calls (202, 201) have no body either.
   const payload = await response.json().catch(() => undefined);
 
   if (!response.ok) {

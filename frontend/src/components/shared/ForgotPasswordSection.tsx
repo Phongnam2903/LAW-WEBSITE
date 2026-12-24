@@ -15,9 +15,14 @@ import {
 } from "lucide-react";
 import { FadeIn } from "@/components/ui/FadeIn";
 import { cn } from "@/lib/cn";
+import { apiRequest } from "@/services/api-client";
 
-// Mật khẩu mới: tối thiểu 8 ký tự, có chữ hoa, chữ thường và số
-const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+// Cùng quy tắc với backend (UserDtos.PASSWORD_REGEX)
+const PASSWORD_REGEX = /^(?=.*\p{L})(?=.*\d).{10,72}$/u;
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : "Đã xảy ra lỗi. Vui lòng thử lại.";
+}
 
 type Step = "email" | "otp" | "reset" | "done";
 
@@ -39,10 +44,13 @@ function StepEmail({
     }
     setError("");
     setIsSubmitting(true);
-    // Pending backend: POST /api/v1/auth/forgot-password
-    await new Promise((r) => setTimeout(r, 1000));
-    setIsSubmitting(false);
-    onNext(email.trim());
+    try {
+      await apiRequest("/auth/forgot-password", { method: "POST", body: { email: email.trim() } });
+      onNext(email.trim());
+    } catch (cause) {
+      setError(messageOf(cause));
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -122,7 +130,7 @@ function StepOTP({
   onBack,
 }: {
   email: string;
-  onNext: () => void;
+  onNext: (code: string) => void;
   onBack: () => void;
 }) {
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
@@ -168,16 +176,24 @@ function StepOTP({
     }
     setError("");
     setIsSubmitting(true);
-    // Pending backend: POST /api/v1/auth/verify-otp
-    await new Promise((r) => setTimeout(r, 900));
-    setIsSubmitting(false);
-    onNext();
+    try {
+      await apiRequest("/auth/verify-reset-code", { method: "POST", body: { email, code } });
+      onNext(code);
+    } catch (cause) {
+      setError(messageOf(cause));
+      setIsSubmitting(false);
+    }
   }
 
   async function handleResend() {
     setCountdown(60);
     setOtp(["", "", "", "", "", ""]);
-    // Pending backend: POST /api/v1/auth/forgot-password (resend)
+    setError("");
+    try {
+      await apiRequest("/auth/forgot-password", { method: "POST", body: { email } });
+    } catch (cause) {
+      setError(messageOf(cause));
+    }
   }
 
   return (
@@ -188,8 +204,8 @@ function StepOTP({
         </div>
         <h1 className="text-center font-serif text-3xl text-charcoal-900">Nhập mã xác nhận</h1>
         <p className="mt-3 text-center text-sm text-charcoal-600">
-          Mã 6 chữ số đã được gửi tới{" "}
-          <strong className="text-charcoal-900">{email}</strong>.
+          Nếu <strong className="text-charcoal-900">{email}</strong> có tài khoản, mã 6 chữ số đã được gửi tới
+          hộp thư đó và có hiệu lực trong 10 phút.
         </p>
       </div>
 
@@ -265,7 +281,7 @@ function StepOTP({
 }
 
 // ── Bước 3: Đặt mật khẩu mới ────────────────────────────────────────────────
-function StepReset({ onDone }: { onDone: () => void }) {
+function StepReset({ email, code, onDone }: { email: string; code: string; onDone: () => void }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -277,7 +293,7 @@ function StepReset({ onDone }: { onDone: () => void }) {
     e.preventDefault();
     const errs: typeof errors = {};
     if (!password || !PASSWORD_REGEX.test(password)) {
-      errs.password = "Mật khẩu cần ít nhất 8 ký tự, có chữ hoa, chữ thường và số.";
+      errs.password = "Mật khẩu cần 10-72 ký tự, gồm cả chữ và số.";
     }
     if (password !== confirm) {
       errs.confirm = "Xác nhận mật khẩu không khớp.";
@@ -287,10 +303,13 @@ function StepReset({ onDone }: { onDone: () => void }) {
       return;
     }
     setIsSubmitting(true);
-    // Pending backend: POST /api/v1/auth/reset-password
-    await new Promise((r) => setTimeout(r, 900));
-    setIsSubmitting(false);
-    onDone();
+    try {
+      await apiRequest("/auth/reset-password", { method: "POST", body: { email, code, newPassword: password } });
+      onDone();
+    } catch (cause) {
+      setErrors({ confirm: messageOf(cause) });
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -301,7 +320,7 @@ function StepReset({ onDone }: { onDone: () => void }) {
         </div>
         <h1 className="text-center font-serif text-3xl text-charcoal-900">Đặt mật khẩu mới</h1>
         <p className="mt-3 text-center text-sm text-charcoal-600">
-          Mật khẩu mới cần tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và số.
+          Mật khẩu mới cần 10-72 ký tự, gồm cả chữ và số.
         </p>
       </div>
 
@@ -474,6 +493,7 @@ function StepIndicator({ current }: { current: number }) {
 export function ForgotPasswordSection() {
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
 
   const stepIndex = { email: 0, otp: 1, reset: 2, done: 3 }[step];
 
@@ -504,7 +524,7 @@ export function ForgotPasswordSection() {
           <FadeIn duration={600}>
             <div className="liquid-glass inline-flex w-fit items-center gap-2 rounded-pill px-4 py-2 text-sm mb-8">
               <ShieldCheck className="h-4 w-4 text-gold-600" />
-              <span>Bảo mật tuyệt đối</span>
+              <span>Khôi phục an toàn</span>
             </div>
           </FadeIn>
           <h2 className="font-serif text-4xl xl:text-5xl font-normal leading-tight">
@@ -512,7 +532,7 @@ export function ForgotPasswordSection() {
           </h2>
           <FadeIn delay={600} duration={800}>
             <p className="mt-4 text-sm leading-relaxed text-neutral-300 max-w-sm">
-              Quy trình đặt lại mật khẩu an toàn 2 bước sử dụng mã OTP gửi qua email — không bên thứ ba nào có thể can thiệp.
+              Mã xác nhận gửi qua email chỉ dùng được một lần. Sau khi đổi mật khẩu, mọi phiên đăng nhập cũ sẽ kết thúc.
             </p>
           </FadeIn>
         </div>
@@ -542,11 +562,14 @@ export function ForgotPasswordSection() {
           {step === "otp" && (
             <StepOTP
               email={email}
-              onNext={() => setStep("reset")}
+              onNext={(verified) => {
+                setCode(verified);
+                setStep("reset");
+              }}
               onBack={() => setStep("email")}
             />
           )}
-          {step === "reset" && <StepReset onDone={() => setStep("done")} />}
+          {step === "reset" && <StepReset email={email} code={code} onDone={() => setStep("done")} />}
           {step === "done" && <StepDone />}
         </FadeIn>
       </div>

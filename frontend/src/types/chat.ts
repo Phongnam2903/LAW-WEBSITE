@@ -1,26 +1,27 @@
-export interface ChatAction {
-  label: string;
-  href: string;
-}
-
 export interface ChatApiResponse {
   response: string;
-  analysis?: string;
   citations?: string[];
-  has_grounding: boolean;
-  intent?: string | null;
-  action?: ChatAction | null;
+}
+
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
 }
 
 export interface ChatMessage {
   id: string;
   sender: "user" | "bot";
   text: string;
-  timestamp: string;
+  /** ISO 8601. */
+  createdAt: string;
   citations?: string[];
-  suggestions?: string[];
-  action?: ChatAction | null;
-  has_grounding?: boolean;
-  analysis?: string;
-  intent?: string | null;
+  /** The assistant could not be reached; the text says so and is not an answer. */
+  failed?: boolean;
+}
+
+export interface ChatSession {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messages: ChatMessage[];
 }

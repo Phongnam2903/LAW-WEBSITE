@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -20,37 +20,40 @@ import {
 } from "lucide-react";
 import { FadeIn } from "@/components/ui/FadeIn";
 import { AnimatedHeading } from "@/components/ui/AnimatedHeading";
+import { captchaToken } from "@/lib/captcha";
 import { cn } from "@/lib/cn";
+import { takePrefill } from "@/lib/consultation-prefill";
+import { vietnamDay } from "@/lib/date";
+import { PRACTICE_AREAS, SITE, telHref } from "@/lib/site";
+import { apiRequest } from "@/services/api-client";
 
-// Danh sách các lĩnh vực pháp lý theo đặc tả Phase 1 & 2
-const PRACTICE_AREAS = [
-  { id: "corporate", label: "Doanh nghiệp & Đầu tư", icon: "🏢" },
-  { id: "dispute", label: "Tranh tụng & Trọng tài", icon: "⚖️" },
-  { id: "real_estate", label: "Đất đai & Bất động sản", icon: "🏡" },
-  { id: "criminal", label: "Hình sự & Tố tụng", icon: "🛡️" },
-  { id: "family", label: "Hôn nhân & Gia đình", icon: "👨‍👩‍👧" },
-  { id: "intellectual", label: "Sở hữu trí tuệ", icon: "💡" },
-  { id: "labor", label: "Lao động & Việc làm", icon: "💼" },
-  { id: "other", label: "Lĩnh vực khác", icon: "📋" },
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
+const TIME_SLOTS = [
+  { id: "08:30", label: "Buổi sáng: 08:30 - 10:00" },
+  { id: "10:00", label: "Buổi sáng: 10:00 - 11:30" },
+  { id: "14:00", label: "Buổi chiều: 14:00 - 15:30" },
+  { id: "16:00", label: "Buổi chiều: 16:00 - 17:30" },
+  { id: "flexible", label: "Linh hoạt theo lịch luật sư" },
 ];
 
 // Hình thức tư vấn
 const CONSULTATION_METHODS = [
   {
-    id: "office",
+    id: "OFFLINE",
     title: "Tại Văn phòng",
     description: "Gặp trực tiếp luật sư tại trụ sở Luật Nghiệp Hưng",
     icon: MapPin,
   },
   {
-    id: "online",
+    id: "ONLINE",
     title: "Trực tuyến (Video Call)",
-    description: "Tư vấn từ xa qua Google Meet / Zoom bảo mật",
+    description: "Tư vấn từ xa qua cuộc gọi video",
     icon: Video,
   },
   {
-    id: "phone",
-    title: "Điện thoại khẩn cấp",
+    id: "PHONE_CALL",
+    title: "Điện thoại",
     description: "Luật sư gọi lại trực tiếp trao đổi sơ bộ",
     icon: Phone,
   },
@@ -58,12 +61,12 @@ const CONSULTATION_METHODS = [
 
 // Mức độ ưu tiên
 const URGENCY_LEVELS = [
-  { id: "normal", label: "Tiêu chuẩn", badge: "Phản hồi trong 24h", color: "text-charcoal-600" },
-  { id: "high", label: "Ưu tiên cao", badge: "Phản hồi trong 4h", color: "text-warning-600" },
-  { id: "emergency", label: "Khẩn cấp 24/7", badge: "Liên hệ ngay lập tức", color: "text-danger-600" },
+  { id: "NORMAL", label: "Tiêu chuẩn", badge: "Theo thứ tự tiếp nhận", color: "text-charcoal-600" },
+  { id: "HIGH", label: "Ưu tiên cao", badge: "Cần xử lý sớm", color: "text-warning-600" },
+  { id: "EMERGENCY", label: "Khẩn cấp", badge: "Hãy gọi thêm hotline", color: "text-danger-600" },
 ];
 
-interface FormData {
+interface FormValues {
   fullName: string;
   phone: string;
   email: string;
@@ -76,28 +79,48 @@ interface FormData {
   consent: boolean;
 }
 
+const EMPTY_FORM: FormValues = {
+  fullName: "",
+  phone: "",
+  email: "",
+  practiceArea: "corporate",
+  consultationMethod: "OFFLINE",
+  urgency: "NORMAL",
+  preferredDate: "",
+  preferredTime: "flexible",
+  issueDescription: "",
+  consent: false,
+};
+
 export function ConsultationSection() {
-  const [formData, setFormData] = useState<FormData>({
-    fullName: "",
-    phone: "",
-    email: "",
-    practiceArea: "corporate",
-    consultationMethod: "office",
-    urgency: "normal",
-    preferredDate: "",
-    preferredTime: "09:00",
-    issueDescription: "",
-    consent: false,
-  });
+  const [formData, setFormData] = useState<FormValues>(EMPTY_FORM);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [ticketId, setTicketId] = useState("");
-  const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({});
+  const [submitError, setSubmitError] = useState("");
+  const [prefilled, setPrefilled] = useState(false);
+  // Hidden from people; only bots fill it in.
+  const [website, setWebsite] = useState("");
+  const [errors, setErrors] = useState<Partial<Record<keyof FormValues, string>>>({});
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const prefill = takePrefill();
+      if (!prefill) return;
+      setFormData((prev) => ({
+        ...prev,
+        practiceArea: prefill.practiceArea,
+        issueDescription: prefill.description,
+      }));
+      setPrefilled(true);
+    });
+    return () => clearTimeout(timer);
+  }, []);
 
   function handleChange(
-    field: keyof FormData,
+    field: keyof FormValues,
     value: string | boolean
   ) {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -107,13 +130,15 @@ export function ConsultationSection() {
   }
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    if (e.target.files && e.target.files[0]) {
-      setSelectedFile(e.target.files[0]);
-    }
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const tooLarge = file.size > MAX_FILE_BYTES;
+    setSelectedFile(tooLarge ? null : file);
+    setSubmitError(tooLarge ? "Tệp vượt quá 25MB." : "");
   }
 
   function validate(): boolean {
-    const newErrors: Partial<Record<keyof FormData, string>> = {};
+    const newErrors: Partial<Record<keyof FormValues, string>> = {};
 
     if (!formData.fullName.trim()) {
       newErrors.fullName = "Vui lòng nhập họ và tên của bạn.";
@@ -121,7 +146,7 @@ export function ConsultationSection() {
 
     if (!formData.phone.trim()) {
       newErrors.phone = "Vui lòng nhập số điện thoại liên hệ.";
-    } else if (!/^[0-9+\s\-()]{9,15}$/.test(formData.phone.trim())) {
+    } else if (!/^[0-9+\s\-().]{9,20}$/.test(formData.phone.trim())) {
       newErrors.phone = "Số điện thoại không hợp lệ.";
     }
 
@@ -148,14 +173,33 @@ export function ConsultationSection() {
     if (!validate()) return;
 
     setIsSubmitting(true);
-    // Giả lập gửi thông tin lead tới backend (FR-LEAD-001)
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-
-    // Sinh mã yêu cầu ngẫu nhiên
-    const randomId = "VLX-" + new Date().getFullYear() + Math.floor(100000 + Math.random() * 900000);
-    setTicketId(randomId);
-    setIsSubmitting(false);
-    setIsSubmitted(true);
+    setSubmitError("");
+    try {
+      const slot = TIME_SLOTS.find((s) => s.id === formData.preferredTime)!.label;
+      const lead = {
+        fullName: formData.fullName.trim(),
+        phone: formData.phone.trim(),
+        email: formData.email.trim() || null,
+        issueDescription: formData.issueDescription.trim(),
+        practiceArea: formData.practiceArea,
+        preferredType: formData.consultationMethod,
+        urgency: formData.urgency,
+        preferredTime: [formData.preferredDate, slot].filter(Boolean).join(", "),
+        consent: formData.consent,
+        website,
+        captchaToken: await captchaToken("consultation"),
+      };
+      const body = new FormData();
+      body.append("lead", new Blob([JSON.stringify(lead)], { type: "application/json" }));
+      if (selectedFile) body.append("file", selectedFile);
+      const receipt = await apiRequest<{ referenceCode: string }>("/leads", { method: "POST", body });
+      setTicketId(receipt.referenceCode);
+      setIsSubmitted(true);
+    } catch (cause) {
+      setSubmitError(cause instanceof Error ? cause.message : "Gửi yêu cầu thất bại. Vui lòng thử lại.");
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -163,16 +207,17 @@ export function ConsultationSection() {
       {/* Top Navigation */}
       <header className="border-b border-neutral-300 bg-white sticky top-0 z-30 shadow-xs">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <Link
               href="/"
+              aria-label="Trang chủ"
               className="inline-flex items-center gap-2 text-sm font-medium text-charcoal-600 transition-colors hover:text-navy-900"
             >
               <ArrowLeft className="h-4 w-4" />
-              <span>Trang chủ</span>
+              <span className="hidden sm:inline">Trang chủ</span>
             </Link>
             <span className="text-neutral-300">|</span>
-            <span className="font-serif text-xl font-bold tracking-tight text-navy-900">
+            <span className="whitespace-nowrap font-serif text-lg sm:text-xl font-bold tracking-tight text-navy-900">
               Luật Nghiệp Hưng
             </span>
           </div>
@@ -180,16 +225,16 @@ export function ConsultationSection() {
           <div className="flex items-center gap-6">
             <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-charcoal-600">
               <Phone className="h-3.5 w-3.5 text-gold-600" />
-              <span>Hotline 24/7: </span>
-              <a href="tel:19001234" className="text-navy-900 hover:text-gold-600 font-mono">
-                1900 1234
+              <span>Hotline: </span>
+              <a href={telHref(SITE.hotline)} className="text-navy-900 hover:text-gold-600 font-mono">
+                {SITE.hotline}
               </a>
             </div>
             <Link
               href="/login"
               className="rounded-lg border border-neutral-300 px-4 py-1.5 text-xs font-medium text-navy-900 transition-colors hover:bg-neutral-100"
             >
-              Cổng luật sư
+              Dành cho nhân sự
             </Link>
           </div>
         </div>
@@ -226,9 +271,9 @@ export function ConsultationSection() {
                     <Lock className="h-5 w-5" />
                   </div>
                   <div>
-                    <h2 className="text-sm font-semibold text-navy-900">Bảo mật tuyệt đối</h2>
+                    <h2 className="text-sm font-semibold text-navy-900">Bảo mật thông tin</h2>
                     <p className="mt-0.5 text-xs text-charcoal-600">
-                      Mọi thông tin tiếp nhận được bảo vệ bởi đặc quyền bảo mật luật sư - thân chủ theo Luật Luật sư Việt Nam.
+                      Chỉ nhân sự được phân quyền của công ty xem được thông tin và tài liệu bạn gửi.
                     </p>
                   </div>
                 </div>
@@ -238,9 +283,9 @@ export function ConsultationSection() {
                     <Clock className="h-5 w-5" />
                   </div>
                   <div>
-                    <h2 className="text-sm font-semibold text-navy-900">Phản hồi nhanh chóng</h2>
+                    <h2 className="text-sm font-semibold text-navy-900">Liên hệ xác nhận</h2>
                     <p className="mt-0.5 text-xs text-charcoal-600">
-                      Luật sư chuyên môn trong lĩnh vực tương ứng sẽ liên hệ xác nhận và chuẩn bị nội dung trong vòng 2 - 4 giờ làm việc.
+                      Công ty liên hệ theo số điện thoại bạn cung cấp để xác nhận thời gian và hình thức tư vấn.
                     </p>
                   </div>
                 </div>
@@ -267,15 +312,15 @@ export function ConsultationSection() {
               <div className="mt-3 space-y-2 text-xs text-neutral-300">
                 <p className="flex items-center gap-2">
                   <MapPin className="h-4 w-4 shrink-0 text-gold-600" />
-                  <span>Tầng 18, Tòa nhà Nghiệp Hưng, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh</span>
+                  <span>{SITE.address}</span>
                 </p>
                 <p className="flex items-center gap-2">
                   <Phone className="h-4 w-4 shrink-0 text-gold-600" />
-                  <span>Điện thoại: (028) 3822 9999 | Hotline: 1900 1234</span>
+                  <span>Điện thoại: {SITE.phone} | Hotline: {SITE.hotline}</span>
                 </p>
                 <p className="flex items-center gap-2">
                   <Calendar className="h-4 w-4 shrink-0 text-gold-600" />
-                  <span>Thứ Hai - Thứ Bảy: 08:00 - 17:30 (Trực cấp cứu pháp lý 24/7)</span>
+                  <span>{SITE.hours}</span>
                 </p>
               </div>
             </FadeIn>
@@ -296,7 +341,7 @@ export function ConsultationSection() {
                       Tiếp Nhận Hồ Sơ Thành Công!
                     </h2>
                     <p className="mt-2 text-sm text-charcoal-600">
-                      Yêu cầu tư vấn của Quý khách đã được chuyển tới Ban Thư ký & Luật sư chuyên trách.
+                      Yêu cầu tư vấn của Quý khách đã được chuyển tới bộ phận tiếp nhận của công ty.
                     </p>
 
                     <div className="mx-auto mt-6 max-w-md rounded-xl border border-neutral-300 bg-neutral-100 p-4 text-left">
@@ -322,7 +367,7 @@ export function ConsultationSection() {
                         {formData.preferredDate && (
                           <p>
                             <strong className="text-navy-900">Thời gian hẹn:</strong>{" "}
-                            {formData.preferredDate} ({formData.preferredTime})
+                            {formData.preferredDate} ({TIME_SLOTS.find((s) => s.id === formData.preferredTime)?.label})
                           </p>
                         )}
                       </div>
@@ -333,18 +378,8 @@ export function ConsultationSection() {
                         type="button"
                         onClick={() => {
                           setIsSubmitted(false);
-                          setFormData({
-                            fullName: "",
-                            phone: "",
-                            email: "",
-                            practiceArea: "corporate",
-                            consultationMethod: "office",
-                            urgency: "normal",
-                            preferredDate: "",
-                            preferredTime: "09:00",
-                            issueDescription: "",
-                            consent: false,
-                          });
+                          setFormData(EMPTY_FORM);
+                          setPrefilled(false);
                           setSelectedFile(null);
                         }}
                         className="rounded-lg border border-neutral-300 px-6 py-2.5 text-xs font-semibold text-navy-900 transition-colors hover:bg-neutral-100"
@@ -549,7 +584,7 @@ export function ConsultationSection() {
                           </label>
                           <input
                             type="date"
-                            min={new Date().toISOString().split("T")[0]}
+                            min={vietnamDay()}
                             value={formData.preferredDate}
                             onChange={(e) => handleChange("preferredDate", e.target.value)}
                             className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-neutral-100 px-3.5 py-2 text-xs text-charcoal-900 outline-none focus:border-navy-700 focus:bg-white"
@@ -565,11 +600,11 @@ export function ConsultationSection() {
                             onChange={(e) => handleChange("preferredTime", e.target.value)}
                             className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-neutral-100 px-3.5 py-2 text-xs text-charcoal-900 outline-none focus:border-navy-700 focus:bg-white"
                           >
-                            <option value="08:30">Buổi sáng: 08:30 - 10:00</option>
-                            <option value="10:00">Buổi sáng: 10:00 - 11:30</option>
-                            <option value="14:00">Buổi chiều: 14:00 - 15:30</option>
-                            <option value="16:00">Buổi chiều: 16:00 - 17:30</option>
-                            <option value="flexible">Linh hoạt theo lịch luật sư</option>
+                            {TIME_SLOTS.map((slot) => (
+                              <option key={slot.id} value={slot.id}>
+                                {slot.label}
+                              </option>
+                            ))}
                           </select>
                         </div>
                       </div>
@@ -587,8 +622,14 @@ export function ConsultationSection() {
                           Tóm tắt nội dung câu hỏi / Tình trạng pháp lý vụ việc{" "}
                           <span className="text-danger-600">*</span>
                         </label>
+                        {prefilled && (
+                          <p className="mt-1 text-xs text-info-600">
+                            Nội dung dưới đây lấy từ cuộc trò chuyện với trợ lý AI. Bạn có thể chỉnh sửa trước khi gửi.
+                          </p>
+                        )}
                         <textarea
-                          rows={4}
+                          rows={prefilled ? 10 : 4}
+                          maxLength={5000}
                           required
                           placeholder="Vui lòng cung cấp tóm tắt: Bối cảnh sự việc, các bên liên quan, tình trạng tranh chấp hiện tại và mục tiêu mong muốn đạt được..."
                           value={formData.issueDescription}
@@ -642,9 +683,9 @@ export function ConsultationSection() {
                         <span className="text-xs leading-relaxed text-charcoal-600">
                           Tôi cam kết các thông tin cung cấp trên là đúng sự thật và đồng ý để Công ty Luật Hợp danh Nghiệp Hưng
                           liên hệ hỗ trợ tư vấn theo{" "}
-                          <a href="#" className="font-medium text-navy-900 underline hover:text-gold-600">
-                            Chính sách bảo mật quyền riêng tư
-                          </a>
+                          <Link href="/privacy" target="_blank" className="font-medium text-navy-900 underline hover:text-gold-600">
+                            Chính sách bảo mật
+                          </Link>
                           .
                         </span>
                       </label>
@@ -655,6 +696,21 @@ export function ConsultationSection() {
 
                     {/* Nút gửi form */}
                     <div className="pt-4">
+                      <input
+                        type="text"
+                        name="website"
+                        value={website}
+                        onChange={(e) => setWebsite(e.target.value)}
+                        tabIndex={-1}
+                        autoComplete="off"
+                        aria-hidden="true"
+                        className="hidden"
+                      />
+                      {submitError && (
+                        <p role="alert" className="mb-3 text-sm text-danger-600">
+                          {submitError}
+                        </p>
+                      )}
                       <button
                         type="submit"
                         disabled={isSubmitting}
@@ -663,19 +719,19 @@ export function ConsultationSection() {
                         {isSubmitting ? (
                           <>
                             <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                            <span>Đang mã hóa & gửi thông tin...</span>
+                            <span>Đang gửi thông tin...</span>
                           </>
                         ) : (
                           <>
                             <Send className="h-4 w-4 text-gold-600" />
-                            <span>Gửi yêu cầu tư vấn bảo mật</span>
+                            <span>Gửi yêu cầu tư vấn</span>
                           </>
                         )}
                       </button>
 
                       <p className="mt-2.5 text-center text-2xs text-charcoal-600 flex items-center justify-center gap-1.5">
                         <Lock className="h-3 w-3 text-gold-600" />
-                        <span>Hệ thống bảo vệ dữ liệu đạt chuẩn mã hóa AES-256 SSL.</span>
+                        <span>Thông tin chỉ được dùng để liên hệ và tư vấn cho bạn.</span>
                       </p>
                     </div>
                   </form>

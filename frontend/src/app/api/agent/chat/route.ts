@@ -1,101 +1,48 @@
 import { NextResponse } from "next/server";
 import { env } from "@/config/env";
-import type { ChatApiResponse } from "@/types/chat";
+
+const MAX_CHARS = 5000;
+const MAX_TURNS = 6;
+/** Longer than a normal answer (1-3 s) because a first question may have to load the search index. */
+const TIMEOUT_MS = 35_000;
+
+/** Same limits as the agent, so a bad request is refused here instead of looking like an outage. */
+function isTurn(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const { role, content } = value as Record<string, unknown>;
+  return (
+    (role === "user" || role === "assistant") &&
+    typeof content === "string" &&
+    content.length > 0 &&
+    content.length <= MAX_CHARS
+  );
+}
 
 export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  const message = typeof body?.message === "string" ? body.message.trim() : "";
+  const history = body?.history ?? [];
+
+  if (!message || message.length > MAX_CHARS) {
+    return NextResponse.json({ error: "Câu hỏi phải có từ 1 đến 5.000 ký tự." }, { status: 400 });
+  }
+  if (!Array.isArray(history) || history.length > MAX_TURNS || !history.every(isTurn)) {
+    return NextResponse.json({ error: "Lịch sử hội thoại không hợp lệ." }, { status: 400 });
+  }
+
   try {
-    const body = await request.json().catch(() => null);
-
-    if (!body || typeof body.message !== "string") {
-      return NextResponse.json(
-        {
-          error: "Yêu cầu không hợp lệ. 'message' phải là một chuỗi ký tự.",
-        },
-        { status: 400 }
-      );
-    }
-
-    const message = body.message.trim();
-    if (!message) {
-      return NextResponse.json(
-        {
-          error: "Vui lòng nhập nội dung câu hỏi pháp lý.",
-        },
-        { status: 400 }
-      );
-    }
-
-    if (message.length > 5000) {
-      return NextResponse.json(
-        {
-          error: "Nội dung câu hỏi quá dài (tối đa 5.000 ký tự).",
-        },
-        { status: 400 }
-      );
-    }
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 35000);
-
-    const agentUrl = `${env.aiAgentUrl}/api/v1/chat`;
-
-    try {
-      const response = await fetch(agentUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ message }),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => "");
-        console.error(`AI Agent backend error (${response.status}):`, errorText);
-        throw new Error(`AI Agent backend responded with status ${response.status}`);
-      }
-
-      const data: ChatApiResponse = await response.json();
-      return NextResponse.json(data);
-    } catch (fetchError: unknown) {
-      clearTimeout(timeoutId);
-
-      const isAbort =
-        fetchError instanceof Error && fetchError.name === "AbortError";
-
-      console.error(
-        "Lỗi kết nối tới AI Agent backend:",
-        isAbort ? "Request timeout sau 35s" : fetchError
-      );
-
-      // Graceful fallback nếu agent đang khởi động lại hoặc mất kết nối
-      const fallbackPayload: ChatApiResponse = {
-        response:
-          "Hệ thống Trợ lý Pháp lý AI của **Công ty Luật Hợp danh Nghiệp Hưng** hiện đang trong quá trình cập nhật cơ sở dữ liệu pháp lý mới.\n\n" +
-          "Để được hỗ trợ giải đáp tình huống pháp lý ngay lập tức, Quý khách vui lòng liên hệ:\n" +
-          "- 📞 **Hotline trực tuyến 24/7:** `1900 1234` hoặc `(028) 3822 9999`\n" +
-          "- 📅 **Đặt lịch hẹn tư vấn:** Quý khách có thể gửi yêu cầu và hồ sơ vụ việc trực tiếp cho luật sư phụ trách.",
-        analysis: "Fallback dự phòng khi AI Agent backend tạm thời không phản hồi.",
-        citations: [],
-        has_grounding: false,
-        intent: "consultation_booking",
-        action: {
-          label: "Đặt lịch tư vấn với Luật sư",
-          href: "/consultation",
-        },
-      };
-
-      return NextResponse.json(fallbackPayload, { status: 200 });
-    }
-  } catch (error: unknown) {
-    console.error("Lỗi nội bộ API route handler chat:", error);
-    return NextResponse.json(
-      {
-        error: "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau.",
-      },
-      { status: 500 }
-    );
+    const response = await fetch(`${env.aiAgentUrl}/api/v1/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, history: history.map(({ role, content }) => ({ role, content })) }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`AI agent answered with status ${response.status}`);
+    // The rest of the answer names internal models and scores; visitors do not need it.
+    const { response: text, citations } = await response.json();
+    return NextResponse.json({ response: text, citations });
+  } catch (error) {
+    console.error("AI agent request failed:", error);
+    return NextResponse.json({ error: "Trợ lý AI đang gián đoạn." }, { status: 503 });
   }
 }
