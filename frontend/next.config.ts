@@ -4,8 +4,8 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   async redirects() {
     return [
-      // There is no client portal (BRD LI-02), so visitors go to the consultation form instead.
-      { source: "/register", destination: "/consultation", permanent: false },
+      // Clients have no account to create: the portal signs them in by email.
+      { source: "/register", destination: "/portal", permanent: false },
       { source: "/services", destination: "/services/personal", permanent: false },
     ];
   },

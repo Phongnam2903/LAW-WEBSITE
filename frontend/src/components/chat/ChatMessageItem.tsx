@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Calendar, Check, ChevronDown, Copy, Scale } from "lucide-react";
+import { Calendar, Check, ChevronDown, Copy, Scale, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Markdown } from "@/components/ui/Markdown";
+import { markRated } from "@/lib/chat-store";
 import { cn } from "@/lib/cn";
+import { sendFeedback } from "@/services/chat-service";
 import type { ChatMessage } from "@/types/chat";
 
 function CopyButton({ text }: { text: string }) {
@@ -33,7 +35,93 @@ function Citation({ breadcrumb }: { breadcrumb: string }) {
   );
 }
 
-export function ChatMessageItem({ message, onConsult }: { message: ChatMessage; onConsult: () => void }) {
+/** Conversations stay in the browser; rating an answer is the one thing that sends it to the firm, so it asks first. */
+function Feedback({ message, question }: { message: ChatMessage; question: string }) {
+  const [helpful, setHelpful] = useState<boolean | null>(null);
+  const [comment, setComment] = useState("");
+  const [status, setStatus] = useState<"idle" | "sending" | "failed">("idle");
+
+  if (message.rated) return <span role="status" className="text-xs text-success-600">Cảm ơn bạn đã góp ý.</span>;
+
+  async function send() {
+    if (helpful === null) return;
+    setStatus("sending");
+    try {
+      await sendFeedback(helpful, question, message.text, comment);
+      markRated(message.id);
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <>
+      <span className="flex items-center gap-1">
+        {[true, false].map((value) => (
+          <button
+            key={String(value)}
+            type="button"
+            aria-pressed={helpful === value}
+            aria-label={value ? "Câu trả lời hữu ích" : "Câu trả lời chưa đúng"}
+            title={value ? "Hữu ích" : "Chưa đúng"}
+            onClick={() => setHelpful(helpful === value ? null : value)}
+            className={cn("rounded-lg p-1.5 hover:bg-neutral-100", helpful === value ? "text-navy-900" : "text-charcoal-600")}
+          >
+            {value ? <ThumbsUp className="h-3.5 w-3.5" /> : <ThumbsDown className="h-3.5 w-3.5" />}
+          </button>
+        ))}
+      </span>
+      {helpful !== null && (
+        <div className="w-full space-y-2 text-xs">
+          <textarea
+            aria-label="Góp ý thêm (không bắt buộc)"
+            placeholder={helpful ? "Góp ý thêm (không bắt buộc)" : "Điểm nào chưa đúng? (không bắt buộc)"}
+            rows={2}
+            maxLength={1000}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            className="w-full rounded-lg border border-neutral-300 p-2 outline-none focus:border-navy-700"
+          />
+          <p className="text-charcoal-600">Câu hỏi và câu trả lời này sẽ được gửi cho công ty để cải thiện trợ lý.</p>
+          {status === "failed" && <p role="alert" className="text-danger-600">Chưa gửi được. Vui lòng thử lại.</p>}
+          <button
+            type="button"
+            onClick={send}
+            disabled={status === "sending"}
+            className="rounded-lg border border-neutral-300 px-3 py-1.5 font-semibold text-navy-900 hover:bg-neutral-100 disabled:opacity-50"
+          >
+            Gửi góp ý
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function ChatMessages({ messages, draft, isTyping, onConsult }: {
+  messages: ChatMessage[];
+  draft: string;
+  isTyping: boolean;
+  onConsult: () => void;
+}) {
+  return (
+    <>
+      {messages.map((message, i) => (
+        <ChatMessageItem key={message.id} message={message} question={messages[i - 1]?.text ?? ""} onConsult={onConsult} />
+      ))}
+      {draft ? (
+        // Announcing each piece would drown out a screen reader; the finished answer replaces this.
+        <div aria-busy="true" className="w-full rounded-2xl rounded-tl-sm border border-neutral-300 bg-white px-4 py-3 text-sm">
+          <Markdown>{draft}</Markdown>
+        </div>
+      ) : (
+        isTyping && <TypingIndicator />
+      )}
+    </>
+  );
+}
+
+function ChatMessageItem({ message, question, onConsult }: { message: ChatMessage; question: string; onConsult: () => void }) {
   const time = new Date(message.createdAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 
   if (message.sender === "user") {
@@ -82,6 +170,7 @@ export function ChatMessageItem({ message, onConsult }: { message: ChatMessage; 
             {message.failed ? "Gửi câu hỏi cho luật sư" : "Đặt lịch Luật sư tư vấn vụ việc này"}
           </button>
           {!message.failed && <CopyButton text={message.text} />}
+          {!message.failed && question && <Feedback message={message} question={question} />}
         </div>
       </div>
       <span className="mt-1 block text-xs text-charcoal-600">{time}</span>
@@ -89,7 +178,7 @@ export function ChatMessageItem({ message, onConsult }: { message: ChatMessage; 
   );
 }
 
-export function TypingIndicator() {
+function TypingIndicator() {
   return (
     <p role="status" className="w-fit animate-pulse rounded-2xl border border-neutral-300 bg-white px-4 py-3 text-xs text-charcoal-600">
       Đang tra cứu quy định pháp luật...

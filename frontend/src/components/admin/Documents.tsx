@@ -1,7 +1,7 @@
 "use client";
 
 import type { ChangeEvent } from "react";
-import { Download, Trash2 } from "lucide-react";
+import { Download, Eye, EyeOff, Trash2 } from "lucide-react";
 import { formatDateTime } from "@/components/admin/labels";
 import { useUser } from "@/components/admin/session";
 import { Card, DataState, ErrorText } from "@/components/admin/ui";
@@ -41,6 +41,11 @@ export function Documents({ target, readOnly = false, onChange }: {
     });
   }
 
+  async function share(doc: LegalDocument) {
+    const body = { clientVisible: !doc.clientVisible };
+    if (await action.run(() => authorized(`/documents/${doc.id}`, { method: "PATCH", body }))) reload();
+  }
+
   async function remove(doc: LegalDocument) {
     if (!window.confirm(`Xóa "${doc.originalName}" khỏi danh sách?`)) return;
     if (await action.run(() => authorized(`/documents/${doc.id}`, { method: "DELETE" }))) reload();
@@ -74,9 +79,23 @@ export function Documents({ target, readOnly = false, onChange }: {
               <p className="text-xs text-charcoal-600">
                 {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB · {doc.uploadedBy?.fullName ?? "Khách gửi"} ·{" "}
                 {formatDateTime(doc.uploadedAt)}
+                {"caseId" in target && doc.clientVisible && " · Khách xem được"}
               </p>
             </div>
             <div className="flex shrink-0 gap-1">
+              {"caseId" in target && !readOnly && (
+                <button
+                  type="button"
+                  disabled={action.busy}
+                  onClick={() => share(doc)}
+                  aria-pressed={doc.clientVisible}
+                  aria-label={`Cho khách xem ${doc.originalName}`}
+                  title={doc.clientVisible ? "Khách đang xem được. Bấm để ẩn." : "Khách không xem được. Bấm để chia sẻ."}
+                  className="rounded-lg p-2 hover:bg-neutral-100"
+                >
+                  {doc.clientVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                </button>
+              )}
               <button type="button" onClick={() => download(doc.id)} aria-label={`Tải về ${doc.originalName}`} className="rounded-lg p-2 hover:bg-neutral-100">
                 <Download className="h-4 w-4" />
               </button>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, Calendar, Download, MessageSquare, Plus, Scale, Send, Trash2, X } from "lucide-react";
-import { ChatMessageItem, TypingIndicator } from "@/components/chat/ChatMessageItem";
+import { ChatMessages } from "@/components/chat/ChatMessageItem";
 import { useChat } from "@/components/chat/useChat";
 import { cn } from "@/lib/cn";
 import { downloadRecord } from "@/lib/chat-export";
@@ -19,9 +19,12 @@ export function ChatPageSection() {
   const endRef = useRef<HTMLDivElement>(null);
   const isEmpty = chat.messages.length === 0;
 
+  // Only once, as the first words appear: following every word would pull the page away from the reader.
+  const hasDraft = chat.draft !== "";
+
   useEffect(() => {
     if (!isEmpty) endRef.current?.scrollIntoView({ block: "end" });
-  }, [isEmpty, chat.session?.id, chat.messages.length, chat.isTyping]);
+  }, [isEmpty, chat.session?.id, chat.messages.length, chat.isTyping, hasDraft]);
 
   function submit() {
     if (!input.trim() || chat.isBusy) return;
@@ -191,10 +194,7 @@ export function ChatPageSection() {
                 </div>
               </>
             )}
-            {chat.messages.map((message) => (
-              <ChatMessageItem key={message.id} message={message} onConsult={chat.consult} />
-            ))}
-            {chat.isTyping && <TypingIndicator />}
+            <ChatMessages messages={chat.messages} draft={chat.draft} isTyping={chat.isTyping} onConsult={chat.consult} />
             <div ref={endRef} />
           </div>
         </div>

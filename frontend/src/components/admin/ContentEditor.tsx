@@ -92,7 +92,7 @@ export function ContentEditor({ type, item, onSaved }: {
         )}
         {item && roleId !== "LAWYER" && <Button variant="danger" disabled={action.busy} onClick={remove}>Xóa</Button>}
       </PageTitle>
-      <div className="grid items-start gap-5 xl:grid-cols-[2fr_1fr]">
+      <div className="grid items-start grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card>
           <form onSubmit={submit} className="space-y-5">
             {!config.editorPublishes && (

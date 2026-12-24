@@ -3,6 +3,7 @@
 import { useState, type SubmitEvent } from "react";
 import { ROLE_LABELS } from "@/components/admin/labels";
 import { useUser } from "@/components/admin/session";
+import { TwoFactorCard } from "@/components/admin/TwoFactorCard";
 import { Button, Card, ErrorText, Field, inputClass, PageTitle } from "@/components/admin/ui";
 import { useAction } from "@/components/admin/useApi";
 import { changePassword } from "@/services/auth";
@@ -51,6 +52,7 @@ export default function AccountPage() {
             <Button type="submit" disabled={busy}>Đổi mật khẩu</Button>
           </form>
         </Card>
+        <TwoFactorCard />
       </div>
     </div>
   );

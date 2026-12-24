@@ -8,12 +8,14 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
   Mail,
   ShieldCheck,
 } from "lucide-react";
 import { FadeIn } from "@/components/ui/FadeIn";
 import { AnimatedHeading } from "@/components/ui/AnimatedHeading";
+import { ApiError } from "@/services/api-client";
 import { login, restoreSession } from "@/services/auth";
 
 // Temporary visual background — swap the URL when a final brand video is sourced.
@@ -28,7 +30,7 @@ function nextPath(): string {
 
 export function LoginSection() {
   const [showPassword, setShowPassword] = useState(false);
-
+  const [needsCode, setNeedsCode] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
@@ -44,10 +46,15 @@ export function LoginSection() {
     setError("");
     setIsSubmitting(true);
     try {
-      await login(String(form.get("email")), String(form.get("password")));
+      const code = form.get("code");
+      await login(String(form.get("email")), String(form.get("password")), code ? String(code) : undefined);
       router.replace(nextPath());
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Đăng nhập thất bại.");
+      if (cause instanceof ApiError && cause.code === "two_factor_required") {
+        setNeedsCode(true);
+      } else {
+        setError(cause instanceof Error ? cause.message : "Đăng nhập thất bại.");
+      }
       setIsSubmitting(false);
     }
   }
@@ -149,6 +156,27 @@ export function LoginSection() {
               </div>
             </div>
 
+            {needsCode && (
+              <div>
+                <div className="relative">
+                  <KeyRound className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-600/50" />
+                  <input
+                    name="code"
+                    autoComplete="one-time-code"
+                    required
+                    autoFocus
+                    maxLength={20}
+                    aria-label="Mã xác thực 2 lớp"
+                    placeholder="Mã xác thực 2 lớp"
+                    className="w-full rounded-lg border border-neutral-300 bg-neutral-100 py-4 pl-11 pr-4 text-sm text-charcoal-900 outline-none transition-colors placeholder:text-charcoal-600/70 focus:border-navy-700 focus:bg-white"
+                  />
+                </div>
+                <p className="mt-2 text-xs text-charcoal-600">
+                  Nhập mã 6 số trong ứng dụng xác thực, hoặc một mã khôi phục nếu bạn mất điện thoại.
+                </p>
+              </div>
+            )}
+
             {error && (
               <p role="alert" className="text-sm text-danger-600">
                 {error}
@@ -168,10 +196,10 @@ export function LoginSection() {
           <p className="mt-6 text-center text-sm text-charcoal-600">
             Bạn là khách hàng?{" "}
             <Link
-              href="/consultation"
+              href="/portal"
               className="font-semibold text-charcoal-900 underline underline-offset-4 hover:text-navy-900"
             >
-              Gửi yêu cầu tư vấn
+              Vào cổng khách hàng
             </Link>
           </p>
         </FadeIn>

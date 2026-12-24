@@ -4,19 +4,17 @@ import type { Blog, CaseStudy, LegalService, Page, PublicLawyer, ServiceCategory
 const REVALIDATE_SECONDS = 60;
 
 /** Null means the item is not published. Any other failure throws, so it is never cached as "not found". */
-async function fetchContent<T>(path: string): Promise<T | null> {
-  const response = await fetch(`${env.apiInternalUrl}/api/v1${path}`, {
-    next: { revalidate: REVALIDATE_SECONDS },
-  });
+async function fetchContent<T>(path: string, options: RequestInit = { next: { revalidate: REVALIDATE_SECONDS } }): Promise<T | null> {
+  const response = await fetch(`${env.apiInternalUrl}/api/v1${path}`, options);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`GET ${path} responded with ${response.status}`);
   return response.json();
 }
 
 /** Lists fall back to `undefined`, so one unavailable section does not take the page down. */
-async function fetchList<T>(path: string): Promise<T | undefined> {
+async function fetchList<T>(path: string, options?: RequestInit): Promise<T | undefined> {
   try {
-    return (await fetchContent<T>(path)) ?? undefined;
+    return (await fetchContent<T>(path, options)) ?? undefined;
   } catch (error) {
     console.error("Không tải được nội dung:", error);
     return undefined;
@@ -37,6 +35,12 @@ export const getCaseStudies = (page = 0, size = 9) =>
   fetchList<Page<CaseStudy>>(`/case-studies?page=${page}&size=${size}`);
 export const getCaseStudy = (slug: string) =>
   fetchContent<CaseStudy>(`/case-studies/${encodeURIComponent(slug)}`);
+
+/** Not cached: every visitor types something else. */
+export const searchContent = (term: string) =>
+  fetchList<{ services: LegalService[]; blogs: Blog[]; caseStudies: CaseStudy[] }>(
+    `/search?q=${encodeURIComponent(term)}`, { cache: "no-store" }
+  );
 
 export const CATEGORY_SLUGS = { personal: "PERSONAL", corporate: "CORPORATE" } as const;
 export type CategorySlug = keyof typeof CATEGORY_SLUGS;

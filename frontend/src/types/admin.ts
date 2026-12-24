@@ -7,6 +7,7 @@ export interface AuthUser {
   roleId: Role;
   isActive: boolean;
   createdAt: string;
+  twoFactorEnabled: boolean;
 }
 
 export interface TokenResponse {
@@ -65,6 +66,8 @@ export interface LegalCase {
   openedAt: string;
   closedAt: string | null;
   updatedAt: string;
+  /** The client may follow this case in the portal. */
+  portalEnabled: boolean;
 }
 
 export interface CaseDetail {
@@ -83,6 +86,8 @@ export interface Appointment {
   appointmentType: AppointmentType;
   status: AppointmentStatus;
   scheduledAt: string;
+  durationMinutes: number;
+  attendees: UserSummary[];
   locationOrLink: string | null;
   notes: string | null;
 }
@@ -94,6 +99,74 @@ export interface LegalDocument {
   sizeBytes: number;
   uploadedBy: UserSummary | null;
   uploadedAt: string;
+  clientVisible: boolean;
+}
+
+export type TaskKind = "TASK" | "DEADLINE" | "HEARING";
+
+export interface CaseTask {
+  id: string;
+  caseId: string;
+  caseTitle: string;
+  kind: TaskKind;
+  title: string;
+  dueAt: string;
+  assignedTo: UserSummary;
+  clientVisible: boolean;
+  completedAt: string | null;
+}
+
+export interface CaseMessage {
+  id: string;
+  /** Null for the client's own messages. */
+  author: UserSummary | null;
+  content: string;
+  createdAt: string;
+}
+
+export type InvoiceStatus = "DRAFT" | "SENT" | "PAID" | "VOID";
+
+export interface Invoice {
+  id: string;
+  caseId: string;
+  caseTitle: string;
+  clientName: string;
+  code: string;
+  description: string;
+  /** In dong. */
+  amount: number;
+  /** A calendar day, e.g. 2026-12-31. */
+  dueDate: string | null;
+  status: InvoiceStatus;
+  sentAt: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  /** Present while the invoice waits for a transfer and the firm's account is configured. */
+  payment: { bankName: string; accountNumber: string; accountName: string; note: string; qr: string } | null;
+}
+
+export interface Report {
+  leads: number;
+  convertedLeads: number;
+  leadsByStatus: Partial<Record<LeadStatus, number>>;
+  leadsBySource: Partial<Record<LeadSource, number>>;
+  leadsByPracticeArea: Record<string, number>;
+  leadsOverTime: Record<string, number>;
+  casesOpened: number;
+  casesClosed: number;
+  paidAmount: number;
+  outstandingAmount: number;
+  lawyers: { name: string; openCases: number; closedCases: number; assignedLeads: number }[];
+}
+
+export interface ChatFeedback {
+  id: string;
+  helpful: boolean;
+  question: string;
+  answer: string;
+  comment: string | null;
+  reviewed: boolean;
+  createdAt: string;
 }
 
 export interface Dashboard {

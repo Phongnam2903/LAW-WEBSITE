@@ -49,7 +49,7 @@ function LawyerEditor({ profile, accounts, onDone }: {
       <PageTitle title={profile ? profile.name : "Tạo hồ sơ luật sư"}>
         <Button variant="secondary" onClick={onDone}>Quay lại</Button>
       </PageTitle>
-      <div className="grid items-start gap-5 xl:grid-cols-[2fr_1fr]">
+      <div className="grid items-start grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card>
           <form onSubmit={submit} className="space-y-5">
             {!profile && (

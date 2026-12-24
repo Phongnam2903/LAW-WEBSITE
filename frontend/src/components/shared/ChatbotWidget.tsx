@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bot, Maximize2, Plus, Scale, Send, X } from "lucide-react";
-import { ChatMessageItem, TypingIndicator } from "@/components/chat/ChatMessageItem";
+import { ChatMessages } from "@/components/chat/ChatMessageItem";
 import { useChat } from "@/components/chat/useChat";
 import { CHAT_DISCLAIMER, CHAT_TOPICS, QUICK_PROMPTS } from "@/lib/chat-prompts";
 import { ask, openSession } from "@/lib/chat-store";
@@ -22,9 +22,12 @@ export function ChatbotWidget() {
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // Only once, as the first words appear: following every word would pull the page away from the reader.
+  const hasDraft = chat.draft !== "";
+
   useEffect(() => {
     if (isOpen) endRef.current?.scrollIntoView({ block: "end" });
-  }, [isOpen, chat.messages.length, chat.isTyping]);
+  }, [isOpen, chat.messages.length, chat.isTyping, hasDraft]);
 
   useEffect(() => {
     if (isOpen) inputRef.current?.focus();
@@ -89,10 +92,7 @@ export function ChatbotWidget() {
                 </div>
               </div>
             )}
-            {chat.messages.map((message) => (
-              <ChatMessageItem key={message.id} message={message} onConsult={chat.consult} />
-            ))}
-            {chat.isTyping && <TypingIndicator />}
+            <ChatMessages messages={chat.messages} draft={chat.draft} isTyping={chat.isTyping} onConsult={chat.consult} />
             <div ref={endRef} />
           </div>
 

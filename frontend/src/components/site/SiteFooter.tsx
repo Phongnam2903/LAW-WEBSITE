@@ -16,6 +16,9 @@ export function SiteFooter() {
               {link.label}
             </Link>
           ))}
+          <Link href="/portal" className="hover:text-white">
+            Cổng khách hàng
+          </Link>
           <Link href="/privacy" className="hover:text-white">
             Chính sách bảo mật
           </Link>

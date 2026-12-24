@@ -1,4 +1,4 @@
-import { sendChatMessage } from "@/services/chat-service";
+import { ChatRefusedError, sendChatMessage } from "@/services/chat-service";
 import type { ChatMessage, ChatSession, ChatTurn } from "@/types/chat";
 
 /**
@@ -16,9 +16,11 @@ export interface ChatState {
   activeId: string | null;
   /** The session that is waiting for an answer. */
   pendingId: string | null;
+  /** What has been written of that answer so far. */
+  draft: string;
 }
 
-const EMPTY: ChatState = { sessions: [], activeId: null, pendingId: null };
+const EMPTY: ChatState = { sessions: [], activeId: null, pendingId: null, draft: "" };
 let state = EMPTY;
 let loaded = false;
 const listeners = new Set<() => void>();
@@ -31,6 +33,11 @@ function readSaved(): Pick<ChatState, "sessions" | "activeId"> {
     // Unreadable or blocked storage: start with no history.
   }
   return { sessions: [], activeId: null };
+}
+
+function show(change: Partial<ChatState>): void {
+  state = { ...state, ...change };
+  listeners.forEach((listener) => listener());
 }
 
 function update(change: Partial<ChatState>): void {
@@ -95,6 +102,15 @@ function append(sessionId: string, message: ChatMessage): void {
   update({ sessions: [updated, ...state.sessions.filter((s) => s.id !== sessionId)] });
 }
 
+export function markRated(messageId: string): void {
+  update({
+    sessions: state.sessions.map((session) => ({
+      ...session,
+      messages: session.messages.map((m) => (m.id === messageId ? { ...m, rated: true } : m)),
+    })),
+  });
+}
+
 /** The last answered exchanges. A question that failed has no answer to follow up on. */
 export function historyOf(messages: ChatMessage[]): ChatTurn[] {
   return messages
@@ -127,21 +143,20 @@ export async function ask(text: string): Promise<void> {
   update({ pendingId: id });
 
   try {
-    const answer = await sendChatMessage(question, history);
-    append(
-      id,
-      newMessage("bot", answer.response, { citations: answer.citations })
-    );
-  } catch {
+    const answer = await sendChatMessage(question, history, (draft) => show({ draft }));
+    append(id, newMessage("bot", answer.response, { citations: answer.citations }));
+  } catch (cause) {
     append(
       id,
       newMessage(
         "bot",
-        "Trợ lý AI đang gián đoạn nên chưa trả lời được câu hỏi này. Bạn có thể thử lại sau ít phút, hoặc gửi câu hỏi cho luật sư.",
+        cause instanceof ChatRefusedError
+          ? cause.message
+          : "Trợ lý AI đang gián đoạn nên chưa trả lời được câu hỏi này. Bạn có thể thử lại sau ít phút, hoặc gửi câu hỏi cho luật sư.",
         { failed: true }
       )
     );
   } finally {
-    update({ pendingId: null });
+    show({ pendingId: null, draft: "" });
   }
 }

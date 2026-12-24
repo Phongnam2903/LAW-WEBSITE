@@ -4,12 +4,15 @@ import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AppointmentForm, AppointmentList } from "@/components/admin/Appointments";
+import { CaseMessages, PortalAccess } from "@/components/admin/ClientPortal";
 import { Documents } from "@/components/admin/Documents";
 import { Info } from "@/components/admin/Info";
 import {
   ACTIVITY_LABELS, activityText, CASE_STATUS_LABELS, CASE_TARGETS, formatDateTime, MANUAL_ACTIVITIES,
 } from "@/components/admin/labels";
+import { Invoices } from "@/components/admin/Invoices";
 import { useUser } from "@/components/admin/session";
+import { CaseTasks } from "@/components/admin/Tasks";
 import { Badge, Button, Card, DataState, ErrorText, Field, inputClass, Modal, PageTitle, Select } from "@/components/admin/ui";
 import { useAction, useApi } from "@/components/admin/useApi";
 import { authorized } from "@/services/auth";
@@ -73,7 +76,7 @@ export default function CasePage() {
         <Button variant="secondary" onClick={() => setDialog("edit")}>Sửa</Button>
       </PageTitle>
       <div className="mb-4"><ErrorText>{action.error}</ErrorText></div>
-      <div className="grid gap-5 xl:grid-cols-[2fr_1fr]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="space-y-5">
           <Card title="Thông tin hồ sơ">
             <Info
@@ -91,10 +94,17 @@ export default function CasePage() {
             <h3 className="mb-1 mt-5 text-xs text-charcoal-600">Mô tả</h3>
             <p className="whitespace-pre-wrap text-sm leading-relaxed">{legalCase.description}</p>
           </Card>
+          <CaseTasks
+            caseId={id}
+            readOnly={closed}
+            assignees={canAssign ? [...legalCase.lawyers, ...(staff.data ?? []).filter((u) => u.roleId !== "LAWYER")] : legalCase.lawyers}
+          />
           <Card title="Lịch hẹn" actions={!closed && <Button variant="secondary" onClick={() => setDialog("schedule")}>Tạo lịch hẹn</Button>}>
             <AppointmentList target={{ caseId: id }} version={appointmentsVersion} />
           </Card>
           <Documents target={{ caseId: id }} onChange={reload} />
+          <Invoices caseId={id} />
+          <CaseMessages legalCase={legalCase} />
         </div>
         <div className="space-y-5">
           <Card title="Luật sư phụ trách">
@@ -118,6 +128,7 @@ export default function CasePage() {
               <p className="text-sm">{legalCase.lawyers.map((l) => l.fullName).join(", ") || "Chưa phân công"}</p>
             )}
           </Card>
+          <PortalAccess legalCase={legalCase} lead={lead} onChange={reload} />
           <Card title="Nhật ký hồ sơ">
             {!closed && (
               <div className="mb-5 space-y-2">

@@ -71,6 +71,11 @@ export default function UsersPage() {
     if (await action.run(() => authorized(`/users/${user.id}`, { method: "PATCH", body: { isActive: !user.isActive } }))) reload();
   }
 
+  async function resetTwoFactor(user: AuthUser) {
+    if (!window.confirm(`Tắt xác thực 2 lớp của ${user.email}? Chỉ làm khi người này mất điện thoại và bạn đã xác minh đúng người.`)) return;
+    if (await action.run(() => authorized(`/users/${user.id}`, { method: "PATCH", body: { resetTwoFactor: true } }))) reload();
+  }
+
   return (
     <>
       <PageTitle title="Người dùng">
@@ -100,11 +105,16 @@ export default function UsersPage() {
                   <span className="block text-xs text-charcoal-600">{user.email}</span>
                 </td>
                 <td>{ROLE_LABELS[user.roleId]}</td>
-                <td><Badge tone={user.isActive ? "PUBLISHED" : "LOCKED"}>{user.isActive ? "Hoạt động" : "Đã khóa"}</Badge></td>
+                <td><Badge tone={user.isActive ? "PUBLISHED" : "LOCKED"}>{user.isActive ? "Hoạt động" : "Đã khóa"}</Badge>
+                  {user.twoFactorEnabled && <span className="mt-1 block text-xs text-charcoal-600">Xác thực 2 lớp</span>}
+                </td>
                 <td className="whitespace-nowrap">{formatDateTime(user.createdAt)}</td>
                 <td>
                   <div className="flex gap-3 text-navy-700">
                     <button type="button" onClick={() => setEditing(user)} className="underline">Sửa</button>
+                    {user.twoFactorEnabled && user.id !== self.id && (
+                      <button type="button" disabled={action.busy} onClick={() => resetTwoFactor(user)} className="underline">Tắt 2 lớp</button>
+                    )}
                     {user.id !== self.id && (
                       <button type="button" disabled={action.busy} onClick={() => toggle(user)} className="underline">
                         {user.isActive ? "Khóa" : "Mở khóa"}

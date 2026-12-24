@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Sparkles, X } from "lucide-react";
+import { Menu, Search, Sparkles, UserRound, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { NAV_LINKS, SITE } from "@/lib/site";
 
@@ -35,6 +35,14 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex items-center gap-2">
+          {[
+            { href: "/search", label: "Tìm kiếm", icon: Search },
+            { href: "/portal", label: "Cổng khách hàng", icon: UserRound },
+          ].map(({ href, label, icon: Icon }) => (
+            <Link key={href} href={href} aria-label={label} title={label} className="hidden rounded-lg p-2 text-navy-900 hover:bg-neutral-100 sm:block">
+              <Icon className="h-5 w-5" />
+            </Link>
+          ))}
           <Link
             href="/chat"
             className="hidden items-center gap-1.5 rounded-lg border border-neutral-300 px-3 py-2 whitespace-nowrap text-sm font-medium text-navy-900 transition-colors hover:bg-neutral-100 sm:inline-flex"
@@ -63,7 +71,7 @@ export function SiteHeader() {
 
       {open && (
         <nav id="mobile-nav" aria-label="Điều hướng di động" className="border-t border-neutral-300 px-6 py-3 xl:hidden">
-          {[...NAV_LINKS, { label: "Trợ lý AI", href: "/chat" }].map((link) => (
+          {[...NAV_LINKS, { label: "Trợ lý AI", href: "/chat" }, { label: "Cổng khách hàng", href: "/portal" }, { label: "Tìm kiếm", href: "/search" }].map((link) => (
             <Link
               key={link.href}
               href={link.href}

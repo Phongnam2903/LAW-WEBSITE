@@ -2,18 +2,24 @@
 
 import { useState } from "react";
 
-/** One series, so no legend: the card's title names it. The table holds the same figures. */
+/**
+ * One series, so no legend: the card's title names it. The table holds the same figures. Keys are days
+ * (2026-12-25) or months (2026-12).
+ */
 export function LeadsPerDayChart({ days }: { days: Record<string, number> }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const entries = Object.entries(days);
   const max = Math.max(1, ...entries.map(([, count]) => count));
   const label = (day: string) => day.split("-").reverse().slice(0, 2).join("/");
+  const isMonthly = entries[0]?.[0].length === 7;
+  // At most about 15 labels fit under the bars.
+  const labelEvery = Math.ceil(entries.length / 15);
   const total = entries.reduce((sum, [, count]) => sum + count, 0);
 
   return (
     <div>
-      <div role="img" aria-label={`Biểu đồ cột: ${total} yêu cầu trong ${entries.length} ngày`} className="flex h-44 gap-0.5">
-        {entries.map(([day, count]) => (
+      <div role="img" aria-label={`Biểu đồ cột: ${total} yêu cầu trong ${entries.length} ${isMonthly ? "tháng" : "ngày"}`} className="flex h-44 gap-0.5">
+        {entries.map(([day, count], i) => (
           <div
             key={day}
             onMouseEnter={() => setHovered(day)}
@@ -27,7 +33,7 @@ export function LeadsPerDayChart({ days }: { days: Record<string, number> }) {
                 style={{ height: `${(count / max) * 100}%` }}
               />
             </div>
-            <span className="mt-1 hidden text-xs text-charcoal-600 sm:block">{label(day)}</span>
+            <span className="mt-1 hidden h-4 whitespace-nowrap text-xs text-charcoal-600 sm:block">{i % labelEvery === 0 && label(day)}</span>
             {hovered === day && (
               <span className="pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-md bg-charcoal-900 px-2 py-1 text-xs text-white">
                 {label(day)}: {count} yêu cầu

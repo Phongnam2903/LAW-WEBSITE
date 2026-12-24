@@ -1,5 +1,5 @@
 import type {
-  AppointmentStatus, AppointmentType, CaseStatus, LeadSource, LeadStatus, Role,
+  AppointmentStatus, AppointmentType, CaseStatus, InvoiceStatus, LeadSource, LeadStatus, Role, TaskKind,
 } from "@/types/admin";
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -87,6 +87,28 @@ export const APPOINTMENT_TARGETS: Record<AppointmentStatus, AppointmentStatus[]>
   COMPLETED: [],
   CANCELED: [],
 };
+
+export const TASK_KIND_LABELS: Record<TaskKind, string> = {
+  TASK: "Việc cần làm",
+  DEADLINE: "Thời hạn tố tụng",
+  HEARING: "Phiên tòa, hòa giải",
+};
+
+export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
+  DRAFT: "Nháp",
+  SENT: "Chờ thanh toán",
+  PAID: "Đã thanh toán",
+  VOID: "Đã hủy",
+};
+
+export function formatMoney(amount: number): string {
+  return `${amount.toLocaleString("vi-VN")} đ`;
+}
+
+/** A calendar day such as "2026-12-31", without shifting it across time zones. */
+export function formatDay(day: string): string {
+  return day.split("-").reverse().join("/");
+}
 
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });

@@ -11,13 +11,17 @@ export function useChat() {
   const router = useRouter();
   const session = state.sessions.find((s) => s.id === state.activeId);
 
+  const isTyping = state.pendingId !== null && state.pendingId === state.activeId;
+
   return {
     sessions: state.sessions,
     session,
     messages: session?.messages ?? [],
     /** One question at a time, whichever conversation asked it. */
     isBusy: state.pendingId !== null,
-    isTyping: state.pendingId !== null && state.pendingId === state.activeId,
+    isTyping,
+    /** The answer as far as it has been written, in the conversation that waits for it. */
+    draft: isTyping ? state.draft : "",
     /** Opens the consultation form with the current conversation already filled in. */
     consult() {
       if (session) savePrefill(toPrefill(session));

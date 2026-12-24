@@ -1,3 +1,4 @@
+import { env } from "@/config/env";
 import { ApiError, apiRequest, type ApiRequestOptions } from "@/services/api-client";
 import type { AuthUser, TokenResponse } from "@/types/admin";
 
@@ -13,11 +14,12 @@ function openSession(session: TokenResponse): AuthUser {
   return session.user;
 }
 
-export async function login(email: string, password: string): Promise<AuthUser> {
+/** Accounts with two-factor sign-in answer 401 `two_factor_required` until `code` comes along. */
+export async function login(email: string, password: string, code?: string): Promise<AuthUser> {
   return openSession(
     await apiRequest<TokenResponse>("/auth/login", {
       method: "POST",
-      body: { email, password },
+      body: { email, password, code },
       credentials: "include",
     })
   );
@@ -66,6 +68,20 @@ async function renew(): Promise<void> {
 export async function freshAccessToken(): Promise<string> {
   await restoreSession();
   return accessToken!;
+}
+
+/** Saves a file that only signed-in staff may fetch, so a plain link would not do. */
+export async function downloadFile(path: string, name: string): Promise<void> {
+  const response = await fetch(`${env.apiBaseUrl}/api/v1${path}`, {
+    headers: { Authorization: `Bearer ${await freshAccessToken()}` },
+  });
+  if (!response.ok) throw new Error("Không tải được tệp. Vui lòng thử lại.");
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 /** Calls the API as the signed-in user, renewing an expired access token once. */

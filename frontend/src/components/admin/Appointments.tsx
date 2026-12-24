@@ -7,16 +7,25 @@ import {
 } from "@/components/admin/labels";
 import { Badge, Button, DataState, ErrorText, Field, inputClass, Modal, Pager, Select, Table } from "@/components/admin/ui";
 import { queryString, useAction, useApi } from "@/components/admin/useApi";
+import { toLocalInput } from "@/lib/local-input";
+import { ApiError } from "@/services/api-client";
 import { authorized } from "@/services/auth";
 import type { Appointment, AppointmentStatus, AppointmentType } from "@/types/admin";
 import type { Page } from "@/types/content";
 
 type Target = { caseId: string } | { leadId: string };
 
-/** The value a datetime-local input expects, in the user's own time zone. */
-function toLocalInput(iso: string): string {
-  const date = new Date(iso);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+const DURATIONS = { 15: "15 phút", 30: "30 phút", 45: "45 phút", 60: "1 giờ", 90: "1 giờ 30 phút", 120: "2 giờ", 180: "3 giờ", 240: "4 giờ", 480: "Cả ngày" };
+
+/** Saves with `send`, asking first when the lawyer is already booked at that time. */
+async function saveUnlessBusy(send: (allowOverlap: boolean) => Promise<unknown>): Promise<void> {
+  try {
+    await send(false);
+  } catch (cause) {
+    if (!(cause instanceof ApiError) || cause.code !== "schedule_conflict") throw cause;
+    if (!window.confirm(`${cause.message}\n\nVẫn đặt lịch này?`)) throw cause;
+    await send(true);
+  }
 }
 
 export function AppointmentForm({ target, appointment, defaultType = "OFFLINE", onDone, onClose }: {
@@ -28,6 +37,7 @@ export function AppointmentForm({ target, appointment, defaultType = "OFFLINE", 
   onClose: () => void;
 }) {
   const [type, setType] = useState<string>(appointment?.appointmentType ?? defaultType);
+  const [duration, setDuration] = useState(String(appointment?.durationMinutes ?? 60));
   const { busy, error, run } = useAction();
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -37,13 +47,16 @@ export function AppointmentForm({ target, appointment, defaultType = "OFFLINE", 
       ...target,
       appointmentType: type,
       scheduledAt: new Date(String(form.get("scheduledAt"))).toISOString(),
+      durationMinutes: Number(duration),
       locationOrLink: form.get("locationOrLink"),
       notes: form.get("notes"),
     };
     const saved = await run(() =>
-      appointment
-        ? authorized(`/appointments/${appointment.id}`, { method: "PATCH", body })
-        : authorized("/appointments", { method: "POST", body })
+      saveUnlessBusy((allowOverlap) =>
+        appointment
+          ? authorized(`/appointments/${appointment.id}`, { method: "PATCH", body: { ...body, allowOverlap } })
+          : authorized("/appointments", { method: "POST", body: { ...body, allowOverlap } })
+      )
     );
     if (saved) onDone();
   }
@@ -62,6 +75,9 @@ export function AppointmentForm({ target, appointment, defaultType = "OFFLINE", 
             defaultValue={appointment && toLocalInput(appointment.scheduledAt)}
             className={inputClass}
           />
+        </Field>
+        <Field label="Thời lượng">
+          <Select value={duration} onChange={setDuration} options={{ [duration]: `${duration} phút`, ...DURATIONS }} />
         </Field>
         <Field label={type === "ONLINE" ? "Đường dẫn cuộc họp" : "Địa điểm"}>
           <input name="locationOrLink" maxLength={512} defaultValue={appointment?.locationOrLink ?? ""} className={inputClass} />
@@ -137,7 +153,10 @@ export function AppointmentList({ target, version = 0 }: {
           <Table head={["Thời gian", "Khách hàng", "Hình thức", "Trạng thái", "Thao tác"]}>
             {data.items.map((a) => (
               <tr key={a.id}>
-                <td className="whitespace-nowrap">{formatDateTime(a.scheduledAt)}</td>
+                <td className="whitespace-nowrap">
+                  {formatDateTime(a.scheduledAt)}
+                  <span className="block text-xs text-charcoal-600">{a.durationMinutes} phút</span>
+                </td>
                 <td>
                   <Link
                     href={a.caseId ? `/admin/cases/${a.caseId}` : `/admin/leads/${a.leadId}`}
@@ -146,6 +165,9 @@ export function AppointmentList({ target, version = 0 }: {
                     {a.clientName}
                   </Link>
                   <span className="block text-xs text-charcoal-600">{a.clientPhone}</span>
+                  {a.attendees.length > 0 && (
+                    <span className="block text-xs text-charcoal-600">Phụ trách: {a.attendees.map((u) => u.fullName).join(", ")}</span>
+                  )}
                 </td>
                 <td>
                   {APPOINTMENT_TYPE_LABELS[a.appointmentType]}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AppointmentForm, AppointmentList } from "@/components/admin/Appointments";
@@ -10,7 +10,7 @@ import {
   APPOINTMENT_TYPE_LABELS, formatDateTime, LEAD_SOURCE_LABELS, LEAD_STATUS_LABELS, LEAD_TARGETS, URGENCY_LABELS,
 } from "@/components/admin/labels";
 import { useUser } from "@/components/admin/session";
-import { Badge, Button, Card, DataState, ErrorText, inputClass, PageTitle, Select } from "@/components/admin/ui";
+import { Badge, Button, Card, DataState, ErrorText, Field, inputClass, Modal, PageTitle, Select } from "@/components/admin/ui";
 import { useAction, useApi } from "@/components/admin/useApi";
 import { practiceAreaLabel } from "@/lib/site";
 import { authorized } from "@/services/auth";
@@ -19,23 +19,44 @@ import type { LeadDetail, LeadStatus, LegalCase, UserSummary } from "@/types/adm
 export default function LeadPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const canAssign = useUser().roleId !== "LAWYER";
+  const { roleId } = useUser();
+  const canAssign = roleId !== "LAWYER";
   const { data, error, loading, reload } = useApi<LeadDetail>(`/leads/${id}`);
   const staff = useApi<UserSummary[]>(canAssign ? "/users/assignable" : null);
   const action = useAction();
   const [note, setNote] = useState("");
   const [scheduling, setScheduling] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [appointmentsVersion, setAppointmentsVersion] = useState(0);
 
   if (!data) return <DataState loading={loading} error={error} />;
   const { lead } = data;
 
   async function update(body: Record<string, unknown>) {
-    if (await action.run(() => authorized(`/leads/${id}`, { method: "PATCH", body }))) reload();
+    const saved = await action.run(() => authorized(`/leads/${id}`, { method: "PATCH", body }));
+    if (saved) reload();
+    return saved;
+  }
+
+  async function saveContact(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    if (await update({ fullName: form.get("fullName"), phone: form.get("phone") || undefined, email: form.get("email") })) setEditing(false);
+  }
+
+  async function erase() {
+    const typed = window.prompt(
+      `Xóa vĩnh viễn thông tin cá nhân, nội dung, ghi chú và tệp của yêu cầu này. Không khôi phục được.\n\nNhập ${data!.lead.referenceCode} để xác nhận:`
+    );
+    if (typed?.trim().toUpperCase() !== data!.lead.referenceCode.toUpperCase()) return;
+    if (await action.run(() => authorized(`/leads/${id}/personal-data`, { method: "DELETE" }))) reload();
   }
 
   async function changeStatus(status: LeadStatus) {
-    if (status !== "LOST") return update({ status });
+    if (status !== "LOST") {
+      await update({ status });
+      return;
+    }
     const lostReason = window.prompt("Lý do không tiếp tục:")?.trim();
     if (lostReason) await update({ status, lostReason });
   }
@@ -89,9 +110,9 @@ export default function LeadPage() {
           ))}
         </div>
       )}
-      <div className="grid gap-5 xl:grid-cols-[2fr_1fr]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="space-y-5">
-          <Card title="Thông tin yêu cầu">
+          <Card title="Thông tin yêu cầu" actions={<Button variant="secondary" onClick={() => setEditing(true)}>Sửa liên hệ</Button>}>
             <Info
               items={[
                 ["Mã yêu cầu", lead.referenceCode],
@@ -153,6 +174,25 @@ export default function LeadPage() {
           </Card>
         </div>
       </div>
+      {roleId === "SUPER_ADMIN" && !data.caseId && (
+        <p className="mt-6 text-sm text-charcoal-600">
+          Khách yêu cầu xóa dữ liệu?{" "}
+          <button type="button" disabled={action.busy} onClick={erase} className="text-danger-600 underline">Xóa thông tin cá nhân</button>
+        </p>
+      )}
+      {editing && (
+        <Modal title="Sửa thông tin liên hệ" onClose={() => setEditing(false)}>
+          <form onSubmit={saveContact} className="space-y-4">
+            <Field label="Họ tên"><input name="fullName" required maxLength={255} defaultValue={lead.fullName} className={inputClass} /></Field>
+            <Field label="Điện thoại"><input name="phone" type="tel" required={lead.phone !== null} defaultValue={lead.phone ?? ""} className={inputClass} /></Field>
+            <Field label="Email" hint={data.caseId ? "Đổi email sẽ đóng cổng khách hàng của hồ sơ. Bạn cần mở lại cho email mới." : undefined}>
+              <input name="email" type="email" maxLength={255} defaultValue={lead.email ?? ""} className={inputClass} />
+            </Field>
+            <ErrorText>{action.error}</ErrorText>
+            <Button type="submit" disabled={action.busy}>Lưu</Button>
+          </form>
+        </Modal>
+      )}
       {scheduling && (
         <AppointmentForm
           target={{ leadId: id }}

@@ -7,9 +7,11 @@ import {
   LEAD_STATUS_LABELS,
 } from "@/components/admin/labels";
 import { useUser } from "@/components/admin/session";
+import { TaskItems } from "@/components/admin/Tasks";
 import { Card, DataState, PageTitle } from "@/components/admin/ui";
 import { useApi } from "@/components/admin/useApi";
-import type { Dashboard } from "@/types/admin";
+import type { CaseTask, Dashboard } from "@/types/admin";
+import type { Page } from "@/types/content";
 
 function Tile({ label, value, href }: { label: string; value: number; href: string }) {
   return (
@@ -43,6 +45,7 @@ export default function DashboardPage() {
   const user = useUser();
   const isEditor = user.roleId === "CONTENT_CREATOR";
   const { data, error, loading } = useApi<Dashboard>(isEditor ? null : "/dashboard");
+  const tasks = useApi<Page<CaseTask>>(isEditor ? null : "/tasks?mine=true&open=true&size=6");
 
   if (isEditor) {
     return (
@@ -58,13 +61,13 @@ export default function DashboardPage() {
     <>
       <PageTitle title={`Xin chào, ${user.fullName}`} />
       <div className="space-y-5">
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <Tile label="Yêu cầu mới" value={data.leadsByStatus.NEW ?? 0} href="/admin/leads" />
           <Tile label="Yêu cầu đủ điều kiện" value={data.leadsByStatus.QUALIFIED ?? 0} href="/admin/leads" />
           <Tile label="Lịch hẹn chờ xác nhận" value={data.appointmentsByStatus.PENDING ?? 0} href="/admin/appointments" />
           <Tile label="Hồ sơ đang xử lý" value={data.casesByStatus.IN_PROGRESS ?? 0} href="/admin/cases" />
         </div>
-        <div className="grid gap-5 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           <Card title="Yêu cầu tư vấn trong 14 ngày qua">
             <LeadsPerDayChart days={data.leadsPerDay} />
           </Card>
@@ -85,7 +88,11 @@ export default function DashboardPage() {
             </ul>
           </Card>
         </div>
-        <div className="grid gap-5 md:grid-cols-3">
+        <Card title="Việc của tôi sắp đến hạn" actions={<Link href="/admin/tasks" className="text-sm text-navy-700 underline">Xem tất cả</Link>}>
+          <DataState loading={tasks.loading} error={tasks.error} empty={tasks.data?.items.length === 0 && "Không có việc nào"} />
+          {tasks.data && <TaskItems tasks={tasks.data.items} showCase />}
+        </Card>
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
           <Counts title="Yêu cầu theo trạng thái" counts={data.leadsByStatus} labels={LEAD_STATUS_LABELS} />
           <Counts title="Yêu cầu theo nguồn" counts={data.leadsBySource} labels={LEAD_SOURCE_LABELS} />
           <Counts title="Hồ sơ theo trạng thái" counts={data.casesByStatus} labels={CASE_STATUS_LABELS} />

@@ -4,8 +4,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BookOpen, Briefcase, CalendarDays, FileText, Inbox, LayoutDashboard, LogOut, Menu, Newspaper, ScrollText,
-  UserRound, Users,
+  BarChart3, BookOpen, Briefcase, CalendarDays, FileText, Inbox, LayoutDashboard, ListChecks, LogOut, Menu,
+  MessageSquareWarning, Newspaper, Receipt, ScrollText, UserRound, Users,
 } from "lucide-react";
 import { ROLE_LABELS } from "@/components/admin/labels";
 import { NotificationBell } from "@/components/admin/NotificationBell";
@@ -18,6 +18,7 @@ import { logout, restoreSession } from "@/services/auth";
 import type { AuthUser, Role } from "@/types/admin";
 
 const CASEWORK: Role[] = ["SUPER_ADMIN", "LEGAL_ASSISTANT", "LAWYER"];
+const OFFICE: Role[] = ["SUPER_ADMIN", "LEGAL_ASSISTANT"];
 const CONTENT: Role[] = ["SUPER_ADMIN", "CONTENT_CREATOR"];
 
 /** Hides what a role cannot use. The API enforces the permissions. */
@@ -26,6 +27,10 @@ const NAV: { href: string; label: string; icon: typeof Inbox; roles: Role[] }[] 
   { href: "/admin/leads", label: "Yêu cầu tư vấn", icon: Inbox, roles: CASEWORK },
   { href: "/admin/appointments", label: "Lịch hẹn", icon: CalendarDays, roles: CASEWORK },
   { href: "/admin/cases", label: "Hồ sơ vụ việc", icon: Briefcase, roles: CASEWORK },
+  { href: "/admin/tasks", label: "Thời hạn, việc cần làm", icon: ListChecks, roles: CASEWORK },
+  { href: "/admin/invoices", label: "Phí dịch vụ", icon: Receipt, roles: CASEWORK },
+  { href: "/admin/reports", label: "Báo cáo", icon: BarChart3, roles: OFFICE },
+  { href: "/admin/feedback", label: "Góp ý trợ lý AI", icon: MessageSquareWarning, roles: CASEWORK },
   { href: "/admin/content/services", label: "Dịch vụ", icon: BookOpen, roles: CONTENT },
   { href: "/admin/content/blogs", label: "Bài viết", icon: Newspaper, roles: CONTENT },
   { href: "/admin/content/case-studies", label: "Vụ việc tiêu biểu", icon: FileText, roles: [...CONTENT, "LAWYER"] },

@@ -1,6 +1,6 @@
-export interface ChatApiResponse {
+export interface ChatAnswer {
   response: string;
-  citations?: string[];
+  citations: string[];
 }
 
 export interface ChatTurn {
@@ -17,6 +17,8 @@ export interface ChatMessage {
   citations?: string[];
   /** The assistant could not be reached; the text says so and is not an answer. */
   failed?: boolean;
+  /** The visitor has already sent feedback on this answer. */
+  rated?: boolean;
 }
 
 export interface ChatSession {
