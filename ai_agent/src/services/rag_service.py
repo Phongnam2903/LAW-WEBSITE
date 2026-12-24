@@ -24,7 +24,7 @@ class LegalRAGService:
         ollama_base_url: str | None = None,
         embed_model: str | None = None,
         llm_model: str | None = None,
-        similarity_threshold: float = 0.40,
+        similarity_threshold: float | None = None,
         data_root: Path | None = None,
     ):
         settings = get_settings()
@@ -35,12 +35,16 @@ class LegalRAGService:
         self.ollama_base_url = ollama_base_url or settings.ollama_base_url
         self.embed_model = embed_model or settings.ollama_embed_model
         self.llm_model = llm_model or settings.ollama_model
-        self.similarity_threshold = similarity_threshold
+        self.similarity_threshold = (
+            similarity_threshold if similarity_threshold is not None else settings.similarity_threshold
+        )
 
         self.corpus_service = LegalCorpusService(data_root=data_root)
         self.cache_dir = self.corpus_service.data_root / "cache"
         self.cache_dir.mkdir(parents=True, exist_ok=True)
-        self.vector_cache_path = self.cache_dir / "vector_index_cache.json"
+        # Mỗi mô hình embedding một file cache: vector của hai mô hình không so sánh được với nhau
+        model_slug = re.sub(r"[^a-z0-9._-]+", "_", self.embed_model.lower())
+        self.vector_cache_path = self.cache_dir / f"vector_index_cache_{model_slug}.json"
 
         # Index vectors in memory: {chunk_id: {"vector": [...], "chunk": LegalChunk}}
         self.vector_index: dict[str, dict[str, Any]] = {}
@@ -123,6 +127,16 @@ class LegalRAGService:
             except Exception as e:
                 print(f"Lỗi đọc vector cache: {e}")
 
+        # Bỏ vector của các chunk không còn trong corpus
+        valid_ids = {c.chunk_id for c in all_chunks}
+        orphan_ids = cached_vectors.keys() - valid_ids
+        if orphan_ids:
+            for cid in orphan_ids:
+                del cached_vectors[cid]
+            with open(self.vector_cache_path, "w", encoding="utf-8") as f:
+                json.dump(cached_vectors, f)
+            print(f"[OK] Da xoa {len(orphan_ids)} vector khong con trong corpus.", flush=True)
+
         # Lọc ra các chunks chưa có trong cache
         pending_chunks = [c for c in all_chunks if c.chunk_id not in cached_vectors]
         total_chunks = len(all_chunks)
@@ -174,7 +188,7 @@ class LegalRAGService:
         if not self.initialized:
             self.initialize_index()
 
-        threshold = min_similarity if min_similarity is not None else self.similarity_threshold  # noqa: F841
+        threshold = min_similarity if min_similarity is not None else self.similarity_threshold
         query_vec = self.get_embedding(query)
 
         # Trích xuất số Điều nếu có trong câu hỏi (vd: "Điều 35", "dieu 35")
@@ -235,8 +249,8 @@ class LegalRAGService:
 
             total_score = sim + boost + token_score + title_score + law_boost
 
-            # Lọc bỏ nếu điểm tổng hợp quá thấp (ngoài phạm vi)
-            if total_score < 0.65:
+            # Lọc theo cosine gốc: tổng điểm đã cộng boost nên không dùng làm ngưỡng được
+            if sim < threshold:
                 continue
 
             scored.append((chunk, total_score))

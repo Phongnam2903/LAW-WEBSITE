@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.1:latest"
     ollama_embed_model: str = "nomic-embed-text:latest"
+    similarity_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
 
     # OpenAI (tùy chọn)
     openai_api_key: str = ""
