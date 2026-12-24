@@ -1,12 +1,27 @@
 import asyncio
+import logging
+
+from langgraph.config import get_stream_writer
 
 from src.agents.followup import standalone_question
 from src.agents.intent import classify_intent
 from src.agents.state import AgentState
 from src.services.rag_service import LegalRAGService
 
+logger = logging.getLogger(__name__)
+
 # Khởi tạo singleton RAG service
 _rag_service = LegalRAGService()
+
+
+def warm_up() -> None:
+    """Nạp chỉ mục và mô hình embedding. Lỗi thì câu hỏi đầu tiên sẽ tự nạp lại."""
+    try:
+        _rag_service.retrieve("đất đai")
+        if not _rag_service.chunks:
+            logger.error("Không có văn bản pháp luật nào trong data/processed: trợ lý sẽ từ chối mọi câu hỏi")
+    except Exception:
+        logger.exception("Chưa nạp được chỉ mục pháp luật")
 
 
 async def router_node(state: AgentState) -> dict:
@@ -170,6 +185,7 @@ async def analyze_node(state: AgentState) -> dict:
     return {
         "analysis": f"Đã tìm thấy {len(retrieved)} căn cứ pháp lý liên quan.",
         "context": context_str,
+        "retrieved": retrieved,
         "metadata": {
             "has_grounding": True,
             "citations": citations,
@@ -199,7 +215,9 @@ async def respond_node(state: AgentState) -> dict:
             "metadata": {**metadata, "sources": []},
         }
 
-    rag_result = await asyncio.to_thread(_rag_service.generate_answer, query)
+    # Chỉ có tác dụng khi agent chạy ở chế độ stream; ainvoke bỏ qua
+    writer = get_stream_writer()
+    rag_result = await asyncio.to_thread(_rag_service.generate_answer, query, state.get("retrieved"), writer)
     is_grounded = rag_result.get("has_grounding", True)
     merged_metadata = {
         **metadata,

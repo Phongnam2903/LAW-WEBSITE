@@ -1,9 +1,11 @@
+import threading
 from contextlib import asynccontextmanager
 
 # Legal AI Agent Service (v3.3 - Gemini 3.5 Flash-Lite)
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.agents.nodes.example_node import warm_up
 from src.api.routes import router
 from src.config import get_settings
 
@@ -12,6 +14,9 @@ from src.config import get_settings
 async def lifespan(app: FastAPI):
     settings = get_settings()
     print(f"Starting {settings.app_name} in {settings.app_env} mode")
+    if settings.app_env == "production":
+        # Nạp trước để câu hỏi đầu tiên sau khi khởi động không phải chờ
+        threading.Thread(target=warm_up, daemon=True).start()
     yield
     print("Shutting down...")
 

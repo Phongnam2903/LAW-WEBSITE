@@ -1,13 +1,14 @@
 import json
 import logging
-import math
 import re
 import threading
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
 
 from src.config import get_settings
 from src.models.legal_document import LegalChunk
@@ -15,6 +16,23 @@ from src.models.legal_mappings import find_superseded_laws, resolve_law_info
 from src.services.legal_corpus_service import LegalCorpusService
 
 logger = logging.getLogger(__name__)
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+# Model hết hạn ngạch ngày hoặc không tồn tại: bỏ qua một lúc thay vì thử lại ở mọi câu hỏi
+MODEL_COOLDOWN_SECONDS = 600
+STOP_WORDS = ("điều", "của", "và", "các", "quy", "định")
+
+
+def _tokens(text: str) -> set[str]:
+    return set(re.findall(r"\w+", text.lower()))
+
+
+class ModelUnavailableError(Exception):
+    """Một model Gemini không trả lời được; `busy` nghĩa là chờ vài giây rồi thử lại thì có thể được."""
+
+    def __init__(self, message: str, busy: bool = False):
+        super().__init__(message)
+        self.busy = busy
 
 
 class LegalRAGService:
@@ -36,7 +54,8 @@ class LegalRAGService:
         self.gemini_api_key = gemini_api_key if gemini_api_key is not None else settings.gemini_api_key
         self.gemini_model = gemini_model or settings.gemini_model
 
-        self.ollama_base_url = ollama_base_url or settings.ollama_base_url
+        # Windows thử IPv6 trước cho "localhost" và chờ khoảng 2 giây mới chuyển sang IPv4, nơi Ollama lắng nghe
+        self.ollama_base_url = (ollama_base_url or settings.ollama_base_url).replace("://localhost", "://127.0.0.1")
         self.embed_model = embed_model or settings.ollama_embed_model
         self.llm_model = llm_model or settings.ollama_model
         self.similarity_threshold = (
@@ -50,8 +69,12 @@ class LegalRAGService:
         model_slug = re.sub(r"[^a-z0-9._-]+", "_", self.embed_model.lower())
         self.vector_cache_path = self.cache_dir / f"vector_index_cache_{model_slug}.json"
 
-        # Index vectors in memory: {chunk_id: {"vector": [...], "chunk": LegalChunk}}
-        self.vector_index: dict[str, dict[str, Any]] = {}
+        # Dòng i của ma trận là vector đã chuẩn hóa của chunk i; từ của nội dung và tiêu đề được tách sẵn
+        self.chunks: list[LegalChunk] = []
+        self.matrix = np.empty((0, 0), dtype=np.float32)
+        self.chunk_tokens: list[tuple[set[str], set[str]]] = []
+        self._http = httpx.Client(timeout=60.0)
+        self._cooldown: dict[str, float] = {}
         self.initialized = False
         self._init_lock = threading.Lock()
 
@@ -60,16 +83,11 @@ class LegalRAGService:
         # Thử endpoint hiện đại /api/embed trước (hỗ trợ tự truncate nếu vượt context 2048)
         embed_url = f"{self.ollama_base_url}/api/embed"
         try:
-            with httpx.Client(timeout=60.0) as client:
-                resp = client.post(
-                    embed_url,
-                    json={"model": self.embed_model, "input": text, "truncate": True},
-                )
-                if resp.status_code == 200:
-                    data = resp.json()
-                    embeddings = data.get("embeddings", [])
-                    if embeddings:
-                        return embeddings[0]
+            resp = self._http.post(embed_url, json={"model": self.embed_model, "input": text, "truncate": True})
+            if resp.status_code == 200:
+                embeddings = resp.json().get("embeddings", [])
+                if embeddings:
+                    return embeddings[0]
         except Exception:
             pass
 
@@ -78,11 +96,9 @@ class LegalRAGService:
         safe_text = text[:6000] if len(text) > 6000 else text
         payload = {"model": self.embed_model, "prompt": safe_text}
         try:
-            with httpx.Client(timeout=60.0) as client:
-                resp = client.post(url, json=payload)
-                resp.raise_for_status()
-                data = resp.json()
-                return data["embedding"]
+            resp = self._http.post(url, json=payload)
+            resp.raise_for_status()
+            return resp.json()["embedding"]
         except Exception as e:
             raise RuntimeError(f"Lỗi khi gọi embedding từ Ollama ({self.embed_model}): {e}")
 
@@ -90,16 +106,13 @@ class LegalRAGService:
         """Tạo vector embeddings cho một danh sách văn bản theo batch qua Ollama API."""
         embed_url = f"{self.ollama_base_url}/api/embed"
         try:
-            with httpx.Client(timeout=120.0) as client:
-                resp = client.post(
-                    embed_url,
-                    json={"model": self.embed_model, "input": texts, "truncate": True},
-                )
-                if resp.status_code == 200:
-                    data = resp.json()
-                    embeddings = data.get("embeddings", [])
-                    if len(embeddings) == len(texts):
-                        return embeddings
+            resp = self._http.post(
+                embed_url, json={"model": self.embed_model, "input": texts, "truncate": True}, timeout=120.0
+            )
+            if resp.status_code == 200:
+                embeddings = resp.json().get("embeddings", [])
+                if len(embeddings) == len(texts):
+                    return embeddings
         except Exception:
             pass
 
@@ -107,14 +120,10 @@ class LegalRAGService:
         return [self.get_embedding(t) for t in texts]
 
     @staticmethod
-    def cosine_similarity(v1: list[float], v2: list[float]) -> float:
-        """Tính độ tương đồng cosin giữa 2 vector."""
-        dot = sum(a * b for a, b in zip(v1, v2))
-        norm1 = math.sqrt(sum(a * a for a in v1))
-        norm2 = math.sqrt(sum(b * b for b in v2))
-        if norm1 == 0.0 or norm2 == 0.0:
-            return 0.0
-        return dot / (norm1 * norm2)
+    def _normalize(vectors: np.ndarray) -> np.ndarray:
+        """Đưa mỗi dòng về độ dài 1, để tích vô hướng chính là cosine. Vector 0 giữ nguyên."""
+        norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+        return vectors / np.where(norms == 0, 1, norms)
 
     def initialize_index(self, force_reindex: bool = False, batch_size: int = 20):
         """Khởi tạo hoặc tải index vector từ cache, hỗ trợ batching, checkpointing và log tiến độ."""
@@ -178,11 +187,13 @@ class LegalRAGService:
                 pct = (done_count / total_chunks) * 100
                 print(f"  -> Tien do: [{done_count}/{total_chunks}] ({pct:.1f}%) - Da luu checkpoint.", flush=True)
 
-        self.vector_index = {}
-        for chunk in all_chunks:
-            cid = chunk.chunk_id
-            if cid in cached_vectors:
-                self.vector_index[cid] = {"vector": cached_vectors[cid], "chunk": chunk}
+        # Hai file có thể cùng chứa một chunk_id: giữ bản sau
+        self.chunks = list({c.chunk_id: c for c in all_chunks if c.chunk_id in cached_vectors}.values())
+        self.matrix = self._normalize(np.array([cached_vectors[c.chunk_id] for c in self.chunks], dtype=np.float32))
+        self.chunk_tokens = [
+            (_tokens(c.content), {t for t in _tokens(c.title) if len(t) > 2 and t not in STOP_WORDS})
+            for c in self.chunks
+        ]
 
         self.initialized = True
 
@@ -199,14 +210,14 @@ class LegalRAGService:
         self._ensure_index()
 
         threshold = min_similarity if min_similarity is not None else self.similarity_threshold
-        query_vec = self.get_embedding(query)
+        query_vec = self._normalize(np.array([self.get_embedding(query)], dtype=np.float32))[0]
 
         # Trích xuất số Điều nếu có trong câu hỏi (vd: "Điều 35", "dieu 35")
         art_match = re.search(r"điều\s+(\d+)", query, re.IGNORECASE)
         target_art = int(art_match.group(1)) if art_match else None
 
         q_lower = query.lower()
-        q_tokens = set(re.findall(r"\w+", q_lower))
+        q_tokens = _tokens(query)
 
         is_labor_query = any(k in q_lower for k in ["lao động", "lương", "thử việc", "nghỉ việc", "sa thải", "đuổi việc", "thôi việc", "mất việc", "hợp đồng lao động", "hđlđ", "thai sản", "nghỉ phép", "làm thêm", "tăng ca", "báo trước", "kỷ luật lao động", "tai nạn lao động"])
         is_land_query = any(k in q_lower for k in ["đất", "sổ đỏ", "sổ hồng", "đất đai", "bất động sản", "nhà đất", "chuyển nhượng", "thửa đất", "địa chính", "thu hồi đất", "tái định cư", "trồng lúa", "sang tên", "lấn sang đất", "lấn đất"])
@@ -215,9 +226,12 @@ class LegalRAGService:
         is_corp_query = not is_labor_query and any(k in q_lower for k in ["doanh nghiệp", "công ty", "cổ phần", "cổ đông", "vốn điều lệ", "phần vốn góp", "thành viên", "hội đồng thành viên", "hội đồng quản trị", "đại hội đồng cổ đông", "giải thể", "tạm ngừng kinh doanh", "dntn", "tnhh"])
 
         scored: list[tuple[LegalChunk, float]] = []
-        for item in self.vector_index.values():
-            chunk: LegalChunk = item["chunk"]
-            sim = self.cosine_similarity(query_vec, item["vector"])
+        for chunk, sim, (c_tokens, title_tokens) in zip(
+            self.chunks, (self.matrix @ query_vec).tolist(), self.chunk_tokens
+        ):
+            # Lọc theo cosine gốc: tổng điểm đã cộng boost nên không dùng làm ngưỡng được
+            if sim < threshold:
+                continue
             cid_lower = chunk.chunk_id.lower()
             b_lower = chunk.breadcrumbs.lower()
 
@@ -240,18 +254,11 @@ class LegalRAGService:
                 boost += 0.12
 
             # 3. Mức độ trùng khớp từ khóa nội dung (Token overlap)
-            c_tokens = set(re.findall(r"\w+", chunk.content.lower()))
             overlap = len(q_tokens.intersection(c_tokens)) / max(len(q_tokens), 1)
             token_score = overlap * 0.10
 
             # 4. Trùng khớp tiêu đề Điều (Title Overlap Boost)
-            t_tokens = set(re.findall(r"\w+", chunk.title.lower()))
-            meaningful_title_tokens = {t for t in t_tokens if len(t) > 2 and t not in ("điều", "của", "và", "các", "quy", "định")}
-            if meaningful_title_tokens:
-                t_overlap = len(q_tokens.intersection(meaningful_title_tokens)) / len(meaningful_title_tokens)
-                title_score = t_overlap * 0.15
-            else:
-                title_score = 0.0
+            title_score = len(q_tokens & title_tokens) / len(title_tokens) * 0.15 if title_tokens else 0.0
 
             # 5. Ưu tiên văn bản Luật / Bộ luật do Quốc hội ban hành hơn Nghị định hướng dẫn
             doc_type = getattr(chunk.metadata, "document_type", "").upper()
@@ -259,20 +266,24 @@ class LegalRAGService:
 
             total_score = sim + boost + token_score + title_score + law_boost
 
-            # Lọc theo cosine gốc: tổng điểm đã cộng boost nên không dùng làm ngưỡng được
-            if sim < threshold:
-                continue
-
             scored.append((chunk, total_score))
 
         # Sắp xếp theo điểm tổng hợp giảm dần
         scored.sort(key=lambda x: x[1], reverse=True)
         return scored[:top_k]
 
+    def generate_answer(
+        self,
+        query: str,
+        retrieved: list[tuple[LegalChunk, float]] | None = None,
+        on_text: Callable[[str], None] | None = None,
+    ) -> dict[str, Any]:
+        """Thực hiện toàn bộ quy trình RAG (Retrieval + Strict Grounded Generation).
 
-    def generate_answer(self, query: str) -> dict[str, Any]:
-        """Thực hiện toàn bộ quy trình RAG (Retrieval + Strict Grounded Generation)."""
-        retrieved = self.retrieve(query)
+        `retrieved` là căn cứ đã tra cứu sẵn. `on_text` nhận từng đoạn văn bản ngay khi mô hình viết ra.
+        """
+        if retrieved is None:
+            retrieved = self.retrieve(query)
 
         # Trường hợp KHÔNG ĐỦ CĂN CỨ hoặc NGOÀI PHẠM VI DỮ LIỆU
         if not retrieved:
@@ -358,7 +369,7 @@ class LegalRAGService:
 
         full_prompt = f"{system_prompt}\n\n{user_prompt}"
 
-        raw_response, provider_used = self.generate(full_prompt)
+        raw_response, provider_used = self.generate(full_prompt, on_text)
         is_grounded = "không tìm thấy quy định phù hợp" not in raw_response
         return {
             "response": raw_response,
@@ -373,111 +384,107 @@ class LegalRAGService:
             "sources": sources_list,
         }
 
-    def generate(self, prompt: str) -> tuple[str, str]:
+    def generate(self, prompt: str, on_text: Callable[[str], None] | None = None) -> tuple[str, str]:
         """Gọi LLM, trả về (văn bản, tên provider). Gemini lỗi thì chuyển sang Ollama; cả hai lỗi thì raise."""
+        started = False
+
+        def collect(pieces: Iterator[str]) -> str:
+            nonlocal started
+            text = ""
+            for piece in pieces:
+                started = True
+                text += piece
+                if on_text:
+                    on_text(piece)
+            return text.strip()
+
         if self.llm_provider == "gemini" and self.gemini_api_key:
             try:
-                text, model = self._generate_with_gemini(prompt)
+                text, model = self._generate_with_gemini(prompt, collect)
                 return text, f"Google Gemini Flash ({model})"
             except Exception as e:
+                # Khách đã đọc được một phần: nối bằng câu trả lời của mô hình khác sẽ thành văn bản lộn xộn
+                if started and on_text:
+                    raise
                 logger.warning("Gemini lỗi, chuyển sang Ollama: %s", e)
-        return self._generate_with_ollama(prompt), f"Ollama Local ({self.llm_model})"
+        text = collect(self._stream_ollama(prompt))
+        if not text:
+            raise RuntimeError("Ollama trả về câu trả lời rỗng")
+        return text, f"Ollama Local ({self.llm_model})"
 
-    def _generate_with_gemini(self, prompt: str) -> tuple[str, str]:
-        """Sinh phản hồi siêu tốc qua Google Gemini Flash API (1-2s).
-
-        Tự động fallback giữa các phiên bản Flash khả dụng (3.5-flash-lite, 2.5-flash) nếu gặp 404 hoặc 503.
-        """
-        if not self.gemini_api_key:
-            raise ValueError(
-                "Chưa cấu hình GEMINI_API_KEY trong file .env. Vui lòng cung cấp API key để sử dụng Gemini Flash."
-            )
-
-        candidate_models = [
+    def _generate_with_gemini(self, prompt: str, collect: Callable[[Iterator[str]], str]) -> tuple[str, str]:
+        """Thử lần lượt các model Flash; nếu tất cả đều đang quá tải thì chờ một lượt rồi thử lại."""
+        models = list(dict.fromkeys([
             "gemini-3.5-flash-lite",
             "gemini-flash-lite-latest",
             "gemini-3-flash-preview",
             "gemini-3.5-flash",
             self.gemini_model,
-        ]
-        unique_models: list[str] = []
-        for m in candidate_models:
-            if m not in unique_models:
-                unique_models.append(m)
-
-        last_error = "Không có model nào phản hồi"
-        for model in unique_models:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            gen_config: dict[str, Any] = {
-                "temperature": 0.1,
-                "topP": 0.9,
-                "maxOutputTokens": 4096,
-            }
-            if "lite" not in model.lower():
-                gen_config["thinkingConfig"] = {"thinkingBudget": 0}
-
-            payload = {
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": gen_config,
-            }
-            # Tự động retry khi gặp HTTP 429 (Rate Limit 15 RPM) hoặc Timeout
-            for attempt in range(3):
-                try:
-                    with httpx.Client(timeout=90.0) as client:
-                        resp = client.post(
-                            url,
-                            json=payload,
-                            # Đặt key trong header: URL bị ghi vào log
-                            headers={"x-goog-api-key": self.gemini_api_key},
-                        )
-                        if resp.status_code == 429:
-                            err_body = resp.text.lower()
-                            if "quota exceeded" in err_body or "limit:" in err_body:
-                                last_error = f"Model {model} hết hạn ngạch ngày"
-                                break
-                            last_error = f"Model {model} rate limited (429), retry {attempt + 1}/3..."
-                            time.sleep(4 * (attempt + 1))
-                            continue
-                        if resp.status_code != 200:
-                            last_error = f"Model {model} returned status {resp.status_code}: {resp.text[:120]}"
-                            break
-                        data = resp.json()
-                        candidates = data.get("candidates", [])
-                        if not candidates:
-                            break
-                        parts = candidates[0].get("content", {}).get("parts", [])
-                        if not parts:
-                            break
-                        text = "".join(p.get("text", "") for p in parts if not p.get("thought", False)).strip()
-                        if not text and parts:
-                            text = parts[0].get("text", "").strip()
-                        if text:
-                            return text, model
-                except httpx.TimeoutException as e:
-                    last_error = f"Model {model} timeout: {e}"
-                    time.sleep(2)
+        ]))
+        error = ModelUnavailableError("mọi model đều đang tạm nghỉ")
+        for wait in (0, 5):
+            time.sleep(wait)
+            for model in models:
+                if self._cooldown.get(model, 0) > time.monotonic():
                     continue
-                except Exception as e:
-                    last_error = str(e)
-                    break
+                try:
+                    return collect(self._stream_gemini(model, prompt)), model
+                except ModelUnavailableError as e:
+                    error = e
+                    if not e.busy:
+                        self._cooldown[model] = time.monotonic() + MODEL_COOLDOWN_SECONDS
+            if not error.busy:
+                break
+        raise error
 
-        raise RuntimeError(f"Tất cả model Gemini đều không phản hồi thành công: {last_error}")
+    def _stream_gemini(self, model: str, prompt: str) -> Iterator[str]:
+        config: dict[str, Any] = {"temperature": 0.1, "topP": 0.9, "maxOutputTokens": 4096}
+        if "lite" not in model.lower():
+            config["thinkingConfig"] = {"thinkingBudget": 0}
+        started = False
+        try:
+            with self._http.stream(
+                "POST",
+                f"{GEMINI_URL}/{model}:streamGenerateContent?alt=sse",
+                json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": config},
+                # Đặt key trong header: URL bị ghi vào log
+                headers={"x-goog-api-key": self.gemini_api_key},
+                timeout=httpx.Timeout(30.0, connect=5.0),
+            ) as resp:
+                if resp.status_code != 200:
+                    body = resp.read().decode(errors="replace")
+                    daily_quota = resp.status_code == 429 and "perday" in body.lower()
+                    raise ModelUnavailableError(
+                        f"{model}: HTTP {resp.status_code} {body[:120]}",
+                        busy=resp.status_code in (429, 500, 503) and not daily_quota,
+                    )
+                for line in resp.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    for candidate in json.loads(line[5:]).get("candidates", [])[:1]:
+                        for part in candidate.get("content", {}).get("parts", []):
+                            if part.get("text") and not part.get("thought"):
+                                started = True
+                                yield part["text"]
+        except httpx.HTTPError as e:
+            if started:
+                raise
+            raise ModelUnavailableError(f"{model}: {type(e).__name__}", busy=True) from e
+        if not started:
+            raise ModelUnavailableError(f"{model}: câu trả lời rỗng", busy=True)
 
-    def _generate_with_ollama(self, prompt: str) -> str:
+    def _stream_ollama(self, prompt: str) -> Iterator[str]:
         """Sinh phản hồi qua Ollama Local (chế độ On-Premise offline)."""
-        llm_url = f"{self.ollama_base_url}/api/generate"
         payload = {
             "model": self.llm_model,
             "prompt": prompt,
-            "stream": False,
-            "options": {
-                "temperature": 0.1,
-                "top_p": 0.9,
-                "num_predict": 1500,
-            },
+            "stream": True,
+            "options": {"temperature": 0.1, "top_p": 0.9, "num_predict": 1500},
         }
-        with httpx.Client(timeout=25.0) as client:
-            resp = client.post(llm_url, json=payload)
+        # Giới hạn này tính giữa hai đoạn văn bản, không phải cho cả câu trả lời
+        with self._http.stream("POST", f"{self.ollama_base_url}/api/generate", json=payload, timeout=25.0) as resp:
             resp.raise_for_status()
-            data = resp.json()
-            return data.get("response", "").strip()
+            for line in resp.iter_lines():
+                piece = json.loads(line).get("response", "") if line else ""
+                if piece:
+                    yield piece

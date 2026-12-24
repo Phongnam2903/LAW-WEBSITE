@@ -19,7 +19,7 @@ def test_rag_pipeline():
     rag = LegalRAGService()
     print("=== ĐANG KHỞI TẠO VÀ INDEX CORPUS PHÁP LUẬT ===")
     rag.initialize_index()
-    print(f"✔ Đã nạp và vector hóa thành công {len(rag.vector_index)} chunks pháp luật.")
+    print(f"✔ Đã nạp và vector hóa thành công {len(rag.chunks)} chunks pháp luật.")
 
     # ---------------------------------------------------------
     # TEST CASE 1: CÂU HỎI CÓ CĂN CỨ TRONG BỘ LUẬT LAO ĐỘNG (ĐIỀU 35)

@@ -1,6 +1,9 @@
+import json
 import logging
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
 
 from src.agents.graph import agent
 from src.models.schemas import ChatRequest, ChatResponse
@@ -28,6 +31,35 @@ async def chat(request: ChatRequest) -> ChatResponse:
     except Exception:
         logger.exception("Không trả lời được câu hỏi")
         raise HTTPException(status_code=503, detail="Trợ lý AI tạm thời gián đoạn") from None
+
+
+@router.post("/chat/stream")
+async def chat_stream(request: ChatRequest) -> StreamingResponse:
+    """Như /chat nhưng trả lời dần, mỗi dòng một sự kiện JSON.
+
+    {"type": "delta", "text"} lặp lại, rồi {"type": "done", "response", "citations"} mang câu trả lời đầy đủ,
+    hoặc {"type": "error"}. Chỉ gồm những gì khách được thấy, không có tên mô hình hay điểm số.
+    """
+    query = {"query": request.message, "history": [turn.model_dump() for turn in request.history]}
+
+    async def events() -> AsyncIterator[str]:
+        def line(**event) -> str:
+            return json.dumps(event, ensure_ascii=False) + "\n"
+
+        try:
+            result: dict = {}
+            async for mode, chunk in agent.astream(query, stream_mode=["custom", "values"]):
+                if mode == "custom":
+                    yield line(type="delta", text=chunk)
+                else:
+                    result = chunk
+            metadata = result.get("metadata") or {}
+            yield line(type="done", response=result.get("response", ""), citations=metadata.get("citations", []))
+        except Exception:
+            logger.exception("Không trả lời được câu hỏi")
+            yield line(type="error")
+
+    return StreamingResponse(events(), media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no"})
 
 
 @router.get("/status")

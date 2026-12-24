@@ -14,6 +14,8 @@ class AgentState(TypedDict, total=False):
     # Các lượt trước của phiên, cũ trước mới sau: {"role": "user" | "assistant", "content": str}
     history: list[dict[str, str]]
     context: str
+    # Kết quả tra cứu của analyze_node, để respond_node không phải tra cứu lại: [(LegalChunk, điểm)]
+    retrieved: list
     analysis: str
     response: str
     error: str
