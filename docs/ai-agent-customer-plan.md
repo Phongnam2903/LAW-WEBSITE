@@ -3,7 +3,7 @@
 > **Dự án:** Website & Hệ thống Quản trị — Công ty Luật Hợp danh Nghiệp Hưng  
 > **Nhánh phát triển:** `feature/ai_agent_customer`  
 > **Phiên bản:** v1.0  
-> **Cập nhật lần cuối:** 2026-10-14  
+> **Cập nhật lần cuối:** 2026-12-25  
 
 ---
 
@@ -38,7 +38,7 @@ Hệ thống AI Trợ lý Pháp lý phục vụ trực tiếp cho **khách hàng
   - [x] *Bổ sung:* **Luật Hôn nhân và Gia đình 2014 (Số 52/2014/QH13)** — ly hôn thuận tình/đơn phương, quyền nuôi con, phân chia tài sản chung.
 - [x] **1.2. Xử lý dữ liệu & Index Vector Embeddings:**
   - [x] Chuẩn hóa văn bản thành cấu trúc JSON chunking theo Điều/Khoản (`legal_document.py`) với tổng cộng 36 chunks chất lượng cao.
-  - [x] Tạo vector embeddings (`nomic-embed-text`) và cập nhật bộ nhớ cache `vector_index_cache.json`.
+  - [x] Tạo vector embeddings (`nomic-embed-text`) và cập nhật bộ nhớ cache `vector_index_cache_<model>.json`.
 - [x] **1.3. Nâng cấp nhận diện Ý định (Intent Classification):**
   - [x] Mở rộng `intent.py` nhận diện chính xác các nhóm câu hỏi: Doanh nghiệp, Lao động, Đất đai, Dân sự, Hôn nhân gia đình.
   - [x] Bổ sung ý định `"consultation_booking"` để tự động nhận diện nhu cầu gặp luật sư / hỏi hotline / địa chỉ văn phòng.
@@ -69,17 +69,17 @@ Hệ thống AI Trợ lý Pháp lý phục vụ trực tiếp cho **khách hàng
 ---
 
 ### 📌 Giai Đoạn 3: Tính Năng Trải Nghiệm Khách Hàng (Customer Experience & Conversion)
-- [ ] **3.1. Cầu nối Đặt lịch Tư vấn 1-Click (1-Click Consultation Bridge):**
-  - [ ] Khi AI giải đáp xong hoặc nhận diện câu hỏi phức tạp, hiển thị nút bấm: *"Đặt lịch Luật sư tư vấn vụ việc này"*.
-  - [ ] Tự động chuyển hướng sang trang `/consultation` kèm theo các tham số pre-fill: Lĩnh vực vụ việc, Tóm tắt nội dung câu hỏi và phân tích ban đầu của AI vào ô ghi chú.
-- [ ] **3.2. Quản lý Phiên & Lưu trữ Lịch sử Hội thoại:**
-  - [ ] Lưu lịch sử cuộc trò chuyện an toàn trên trình duyệt khách hàng (`localStorage`).
-  - [ ] Hỗ trợ tạo "Cuộc trò chuyện mới" và xóa lịch sử khi cần.
-  - [ ] Đồng bộ ngữ cảnh phiên làm việc để AI có thể hiểu các câu hỏi nối tiếp của khách.
-- [ ] **3.3. Tải / Xuất Biên Bản Tư Vấn Sơ Bộ:**
-  - [ ] Bổ sung nút "Tải biên bản tóm tắt tư vấn" (định dạng tệp văn bản .txt hoặc file in ấn) để khách lưu trữ hoặc mang đến văn phòng cho luật sư thẩm định.
-- [ ] **3.4. Thẻ Gợi Ý Nhu Cầu Thực Tế (Quick Starter Prompts):**
-  - [ ] Cập nhật danh sách câu hỏi nhanh theo 4 lĩnh vực trọng tâm:
+- [x] **3.1. Cầu nối Đặt lịch Tư vấn 1-Click (1-Click Consultation Bridge):**
+  - [x] Khi AI giải đáp xong hoặc nhận diện câu hỏi phức tạp, hiển thị nút bấm: *"Đặt lịch Luật sư tư vấn vụ việc này"*.
+  - [x] Tự động chuyển hướng sang trang `/consultation` kèm theo các tham số pre-fill: Lĩnh vực vụ việc, Tóm tắt nội dung câu hỏi và phân tích ban đầu của AI vào ô ghi chú.
+- [x] **3.2. Quản lý Phiên & Lưu trữ Lịch sử Hội thoại:**
+  - [x] Lưu lịch sử cuộc trò chuyện an toàn trên trình duyệt khách hàng (`localStorage`).
+  - [x] Hỗ trợ tạo "Cuộc trò chuyện mới" và xóa lịch sử khi cần.
+  - [x] Đồng bộ ngữ cảnh phiên làm việc để AI có thể hiểu các câu hỏi nối tiếp của khách.
+- [x] **3.3. Tải / Xuất Biên Bản Tư Vấn Sơ Bộ:**
+  - [x] Bổ sung nút "Tải biên bản tóm tắt tư vấn" (định dạng tệp văn bản .txt hoặc file in ấn) để khách lưu trữ hoặc mang đến văn phòng cho luật sư thẩm định.
+- [x] **3.4. Thẻ Gợi Ý Nhu Cầu Thực Tế (Quick Starter Prompts):**
+  - [x] Cập nhật danh sách câu hỏi nhanh theo 4 lĩnh vực trọng tâm:
     - *Đất đai:* Mua bán nhà đất chưa có sổ, thủ tục sang tên, tranh chấp ranh giới.
     - *Doanh nghiệp:* Thành lập công ty, chậm góp vốn điều lệ, thay đổi người đại diện.
     - *Lao động:* Sa thải trái luật, thời hạn báo trước, trợ cấp thôi việc.
@@ -88,16 +88,16 @@ Hệ thống AI Trợ lý Pháp lý phục vụ trực tiếp cho **khách hàng
 ---
 
 ### 📌 Giai Đoạn 4: Hàng Rào An Toàn (Guardrails), Tuyên Bố Pháp Lý & Kiểm Thử
-- [ ] **4.1. Hàng rào An toàn (Safety Guardrails):**
-  - [ ] Chặn các yêu cầu vi phạm pháp luật (hướng dẫn trốn thuế, lừa đảo, làm giả giấy tờ...).
-  - [ ] Cảnh báo người dùng khi có dấu hiệu lừa đảo mạo danh cơ quan tư pháp/công an.
-- [ ] **4.2. Tuyên bố Miễn trừ Trách nhiệm (Legal Disclaimer):**
-  - [ ] Hiển thị thông báo minh bạch: *"Thông tin do Trợ lý AI cung cấp mang tính chất tham khảo, định hướng sơ bộ. Để có văn bản ý kiến pháp lý chính thức có giá trị ràng buộc, Quý khách vui lòng đặt lịch làm việc trực tiếp với Luật sư của Công ty Luật Hợp danh Nghiệp Hưng."*
+- [x] **4.1. Hàng rào An toàn (Safety Guardrails):**
+  - [x] Chặn các yêu cầu vi phạm pháp luật (hướng dẫn trốn thuế, lừa đảo, làm giả giấy tờ...).
+  - [x] Cảnh báo người dùng khi có dấu hiệu lừa đảo mạo danh cơ quan tư pháp/công an.
+- [x] **4.2. Tuyên bố Miễn trừ Trách nhiệm (Legal Disclaimer):**
+  - [x] Hiển thị thông báo minh bạch: *"Thông tin do Trợ lý AI cung cấp mang tính chất tham khảo, định hướng sơ bộ. Để có văn bản ý kiến pháp lý chính thức có giá trị ràng buộc, Quý khách vui lòng đặt lịch làm việc trực tiếp với Luật sư của Công ty Luật Hợp danh Nghiệp Hưng."*
 - [ ] **4.3. Kiểm thử Tự động & Tối ưu Hiệu năng:**
-  - [ ] Chạy kiểm tra Frontend: `npm run lint` & `npm run typecheck` đạt 0 lỗi.
-  - [ ] Chạy kiểm tra AI Agent: `ruff check src/ tests/` đạt chuẩn PEP 8 & Python 3.11+.
-  - [ ] Kiểm thử thời gian phản hồi: Đảm bảo thời gian sinh câu trả lời luôn $\le 2$ giây.
-  - [ ] Kiểm thử E2E: Quy trình từ lúc khách hàng hỏi trên Chatbot Widget $\rightarrow$ Sang trang `/chat` $\rightarrow$ Chuyển dữ liệu sang trang Đặt lịch `/consultation`.
+  - [x] Chạy kiểm tra Frontend: `npm run lint` & `npm run typecheck` đạt 0 lỗi.
+  - [x] Chạy kiểm tra AI Agent: `ruff check src/ tests/` đạt chuẩn PEP 8 & Python 3.11+.
+  - [ ] Kiểm thử thời gian phản hồi: Đảm bảo thời gian sinh câu trả lời luôn $\le 2$ giây. *(Chưa đạt: hai câu đo thử ngày 2026-12-25 mất khoảng 11 giây.)*
+  - [x] Kiểm thử E2E: Quy trình từ lúc khách hàng hỏi trên Chatbot Widget $\rightarrow$ Sang trang `/chat` $\rightarrow$ Chuyển dữ liệu sang trang Đặt lịch `/consultation`.
 
 ---
 
@@ -146,4 +146,5 @@ Hệ thống AI Trợ lý Pháp lý phục vụ trực tiếp cho **khách hàng
 | **2026-10-14** | Giai đoạn 0 | Tạo nhánh `feature/ai_agent_customer`. Đồng bộ tên "Công ty Luật Hợp danh Nghiệp Hưng" toàn hệ thống. Sửa lỗi CI lint. Tích hợp Gemini 3.5 Flash-lite. Khởi tạo tài liệu kế hoạch chi tiết. | Pair Programming |
 | **2026-10-14** | Giai đoạn 1 | Mở rộng kho RAG sang **5 lĩnh vực pháp luật** (Đất đai 2024, Dân sự 2015, Hôn nhân 2014, Doanh nghiệp 2020, Lao động 2019) với 36 chunks. Cập nhật vector embeddings cache. Nâng cấp nhận diện ý định `consultation_booking` & tối ưu Persona phản hồi 4 phần. | Pair Programming |
 | **2026-10-14** | Giai đoạn 2 | Xây dựng Route Handler `/api/agent/chat` (BFF proxy), định nghĩa kiểu dữ liệu `chat.ts`, dịch vụ `chat-service.ts`, đấu nối thực tế `ChatbotWidget` và `ChatPageSection` với xử lý lỗi & fallback. | Pair Programming |
-| *Tiếp theo* | Giai đoạn 3 | Triển khai cầu nối Đặt lịch 1-Click (`/consultation`), Quản lý phiên làm việc & Lưu trữ lịch sử `localStorage`, Xuất biên bản tư vấn sơ bộ. | Pair Programming |
+| **2026-12-25** | Giai đoạn 3 & 4 | Đặt lịch 1-Click điền sẵn form, lưu lịch sử trên trình duyệt, hiểu câu hỏi nối tiếp, tải biên bản, câu hỏi gợi ý, chặn yêu cầu trái pháp luật và cảnh báo lừa đảo mạo danh. Bỏ các câu trả lời pháp lý viết sẵn: khi AI không phản hồi, website báo lỗi thay vì trả lời thay. | Pair Programming |
+| *Tiếp theo* | 4.3 | Giảm thời gian phản hồi; giới hạn tần suất gọi `/api/agent/chat` ở reverse proxy. | |

@@ -4,6 +4,7 @@ A public marketing site plus an internal case/lead/appointment management back o
 
 - **Frontend**: [`frontend/`](frontend/) — Next.js, TypeScript, Tailwind CSS
 - **Backend**: [`backend/`](backend/) — Spring Boot, Spring Security, Spring Data JPA, MySQL
+- **AI agent**: [`ai_agent/`](ai_agent/) — FastAPI service that answers legal questions from Vietnamese statutes (RAG)
 - **Infra**: [`infra/`](infra/) — local development infrastructure (MySQL, MinIO)
 
 ## Documentation
@@ -12,11 +13,15 @@ A public marketing site plus an internal case/lead/appointment management back o
 - [`docs/ui/README.md`](docs/ui/README.md) — Phase 2 (UI/UX Design & Frontend Planning) index
 - [`docs/technical-foundation/README.md`](docs/technical-foundation/README.md) — Phase 3 (Technical Foundation & Application Bootstrapping) index, current progress tracker
 
+- [`docs/implementation-decisions.md`](docs/implementation-decisions.md) — defaults the code uses for questions the firm has not answered yet
+- [`docs/10-openapi.yaml`](docs/10-openapi.yaml) — REST API
+
 ## Project Status
 
 Phase 1 — Business Analysis & System Design: Completed
 Phase 2 — UI/UX Design & Frontend Planning: Completed
 Phase 3 — Technical Foundation & Application Bootstrapping: Completed (see [`docs/technical-foundation/README.md`](docs/technical-foundation/README.md))
+Phase 4 — Business Features: Implemented; not deployed. The defaults in `docs/implementation-decisions.md` await approval
 
 ## Getting Started
 
@@ -63,7 +68,7 @@ Verify it's up:
 curl.exe http://localhost:8081/actuator/health
 ```
 
-Expected: `{"status":"UP",...}`. The API itself lives under `http://localhost:8080/api/v1/...` (no business endpoints exist yet — see Phase 3 scope below).
+Expected: `{"status":"UP",...}`. The API itself lives under `http://localhost:8080/api/v1/...` (see `docs/10-openapi.yaml`).
 
 ### 3. Run the frontend
 
@@ -74,7 +79,28 @@ npm install
 npm run dev
 ```
 
-Opens at `http://localhost:3000`.
+Opens at `http://localhost:3000`; staff sign in at `/login`.
+
+The `local` profile creates demo accounts and sample content on the first start: `admin@`, `lawyer@`, `assistant@` and `content@lawfirm.test`. Their password is `DEMO_PASSWORD` (default in `backend/src/main/resources/application-local.yml`). Password-reset codes are printed in the backend log.
+
+### 4. Run the AI agent
+
+Needs Python 3.11+ and [Ollama](https://ollama.com) with the models named in `ai_agent/.env.example`. A Gemini key is optional: without one, answers come from Ollama.
+
+```powershell
+cd ai_agent
+copy .env.example .env
+pip install -r requirements.txt
+python -m uvicorn src.main:app --port 8000
+```
+
+### Tests
+
+```powershell
+cd backend; .\mvnw.cmd test        # needs MySQL from step 1
+cd frontend; npm run typecheck; npm run lint; npm run build
+cd ai_agent; python -m ruff check src tests; python -m pytest
+```
 
 ### Stopping / resetting
 

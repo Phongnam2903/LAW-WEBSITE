@@ -22,12 +22,12 @@ Phase: Phase 3 — Technical Foundation & Application Bootstrapping
 
 Current Focus: Phase 3 complete
 
-Next Task: None — Phase 3 finished. Recommended next phase: Phase 4 — Backend Feature Implementation.
+Next Task: None — Phase 3 finished. Phase 4 (business features) is implemented, see [implementation-decisions.md](../implementation-decisions.md).
 
 Phase 1: Completed
 Phase 2: Completed
 Phase 3: Completed (one environment limitation documented — see 12-foundation-validation.md, "Docker Availability")
-Business Feature Development: Not started
+Business Feature Development: Implemented, awaiting approval of the defaults
 
 ## Working Rule
 

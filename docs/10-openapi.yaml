@@ -1,20 +1,1928 @@
 openapi: 3.0.3
 info:
   title: Law Firm Management System API
-  description: Internal and public REST API for the Law Firm Website & Management System.
-  version: 1.0.0
+  version: 1.1.0
+  description: |
+    Public and internal REST API of the law firm website, as implemented in backend/.
+
+    Real-time notifications use STOMP over WebSocket at /api/v1/ws: connect with the header
+    `Authorization: Bearer <access token>` and subscribe to /user/queue/notifications.
 servers:
   - url: /api/v1
-    description: Base API path
-
+paths:
+  /auth/login:
+    post:
+      tags:
+        - auth
+      summary: Sign in. The refresh token is set as an HttpOnly cookie.
+      description: 'Allowed: Public.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/refresh:
+    post:
+      tags:
+        - auth
+      summary: Exchange the refresh cookie, which works once, for a new session.
+      description: 'Allowed: Public.'
+      security: []
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/logout:
+    post:
+      tags:
+        - auth
+      summary: End the session of the refresh cookie.
+      description: 'Allowed: Public.'
+      security: []
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/me:
+    get:
+      tags:
+        - auth
+      summary: The signed-in user.
+      description: 'Allowed: Any signed-in user.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/change-password:
+    post:
+      tags:
+        - auth
+      summary: Change the password and end every other session.
+      description: 'Allowed: Any signed-in user.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/forgot-password:
+    post:
+      tags:
+        - auth
+      summary: Mail a six-digit code. Answers the same for unknown addresses.
+      description: 'Allowed: Public.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/verify-reset-code:
+    post:
+      tags:
+        - auth
+      summary: Check a code without using it up.
+      description: 'Allowed: Public.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyCodeRequest'
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/reset-password:
+    post:
+      tags:
+        - auth
+      summary: Set a new password with a valid code.
+      description: 'Allowed: Public.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /users:
+    get:
+      tags:
+        - users
+      summary: List accounts.
+      description: 'Allowed: SUPER_ADMIN.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/RoleName'
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+        - users
+      summary: Create an account.
+      description: 'Allowed: SUPER_ADMIN.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+  /users/assignable:
+    get:
+      tags:
+        - users
+      summary: Active staff who can be assigned work.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR, LEGAL_ASSISTANT.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserSummary'
+        default:
+          $ref: '#/components/responses/Error'
+  /users/{id}:
+    get:
+      tags:
+        - users
+      summary: One account.
+      description: 'Allowed: SUPER_ADMIN.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+    patch:
+      tags:
+        - users
+      summary: Change, lock or unlock an account. Locking ends its sessions at once.
+      description: 'Allowed: SUPER_ADMIN.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+  /leads:
+    post:
+      tags:
+        - leads
+      summary: Submit the consultation form, as JSON or as multipart with parts `lead` and `file`.
+      description: 'Allowed: Public.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicLeadRequest'
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - lead
+              properties:
+                lead:
+                  $ref: '#/components/schemas/PublicLeadRequest'
+                file:
+                  type: string
+                  format: binary
+            encoding:
+              lead:
+                contentType: application/json
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadReceipt'
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      tags:
+        - leads
+      summary: List leads.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/LeadStatus'
+        - name: source
+          in: query
+          schema:
+            $ref: '#/components/schemas/LeadSource'
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Lead'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /leads/internal:
+    post:
+      tags:
+        - leads
+      summary: Record a lead that arrived by phone, Zalo and so on.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InternalLeadRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lead'
+        default:
+          $ref: '#/components/responses/Error'
+  /leads/{id}:
+    get:
+      tags:
+        - leads
+      summary: One lead with notes and possible duplicates.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadDetail'
+        default:
+          $ref: '#/components/responses/Error'
+    patch:
+      tags:
+        - leads
+      summary: Move the status along its workflow or assign the lead. An empty `assignedTo` unassigns it.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLeadRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lead'
+        default:
+          $ref: '#/components/responses/Error'
+  /leads/{id}/notes:
+    post:
+      tags:
+        - leads
+      summary: Add an internal note.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoteRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Note'
+        default:
+          $ref: '#/components/responses/Error'
+  /cases:
+    get:
+      tags:
+        - cases
+      summary: List cases.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/CaseStatus'
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Case'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+        - cases
+      summary: Open a case from a QUALIFIED lead, which becomes CONVERTED.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConvertLeadRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Case'
+        default:
+          $ref: '#/components/responses/Error'
+  /cases/{id}:
+    get:
+      tags:
+        - cases
+      summary: One case with its lead and activities.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseDetail'
+        default:
+          $ref: '#/components/responses/Error'
+    patch:
+      tags:
+        - cases
+      summary: Change a case. Only administrators reopen; lawyers cannot reassign.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCaseRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Case'
+        default:
+          $ref: '#/components/responses/Error'
+  /cases/{id}/activities:
+    post:
+      tags:
+        - cases
+      summary: Record an activity.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Activity'
+        default:
+          $ref: '#/components/responses/Error'
+  /appointments:
+    get:
+      tags:
+        - appointments
+      summary: List appointments.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/AppointmentStatus'
+        - name: leadId
+          in: query
+          schema:
+            type: string
+        - name: caseId
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Appointment'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+        - appointments
+      summary: Schedule an appointment for exactly one lead or case.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAppointmentRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+        default:
+          $ref: '#/components/responses/Error'
+  /appointments/{id}:
+    patch:
+      tags:
+        - appointments
+      summary: Reschedule or change the status.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAppointmentRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+        default:
+          $ref: '#/components/responses/Error'
+  /documents:
+    get:
+      tags:
+        - documents
+      summary: Documents of exactly one case or lead.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: caseId
+          in: query
+          schema:
+            type: string
+        - name: leadId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Document'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+        - documents
+      summary: Upload a PDF, Word file or image of at most 25 MB.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: caseId
+          in: query
+          schema:
+            type: string
+        - name: leadId
+          in: query
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        default:
+          $ref: '#/components/responses/Error'
+  /documents/{id}/download:
+    get:
+      tags:
+        - documents
+      summary: A download link that expires after a few minutes.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DownloadUrl'
+        default:
+          $ref: '#/components/responses/Error'
+  /documents/{id}:
+    delete:
+      tags:
+        - documents
+      summary: Hide a document. The stored file is kept.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /media:
+    post:
+      tags:
+        - media
+      summary: Upload an image for public pages.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Media'
+        default:
+          $ref: '#/components/responses/Error'
+  /media/{id}:
+    get:
+      tags:
+        - media
+      summary: The image itself.
+      description: 'Allowed: Public.'
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /services:
+    get:
+      tags:
+        - services
+      summary: Published services.
+      description: 'Allowed: Public.'
+      security: []
+      parameters:
+        - name: category
+          in: query
+          schema:
+            $ref: '#/components/schemas/ServiceCategory'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Service'
+        default:
+          $ref: '#/components/responses/Error'
+  /services/{slug}:
+    get:
+      tags:
+        - services
+      summary: One published service.
+      description: 'Allowed: Public.'
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        default:
+          $ref: '#/components/responses/Error'
+  /blogs:
+    get:
+      tags:
+        - blogs
+      summary: Published articles, without their content.
+      description: 'Allowed: Public.'
+      security: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Blog'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /blogs/{slug}:
+    get:
+      tags:
+        - blogs
+      summary: One published article.
+      description: 'Allowed: Public.'
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Blog'
+        default:
+          $ref: '#/components/responses/Error'
+  /case-studies:
+    get:
+      tags:
+        - case-studies
+      summary: Published case studies.
+      description: 'Allowed: Public.'
+      security: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CaseStudy'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /case-studies/{slug}:
+    get:
+      tags:
+        - case-studies
+      summary: One published case study.
+      description: 'Allowed: Public.'
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseStudy'
+        default:
+          $ref: '#/components/responses/Error'
+  /lawyers:
+    get:
+      tags:
+        - lawyers
+      summary: Published lawyer profiles.
+      description: 'Allowed: Public.'
+      security: []
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PublicLawyer'
+        default:
+          $ref: '#/components/responses/Error'
+  /lawyers/{slug}:
+    get:
+      tags:
+        - lawyers
+      summary: One published profile.
+      description: 'Allowed: Public.'
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicLawyer'
+        default:
+          $ref: '#/components/responses/Error'
+  /cms/services:
+    get:
+      tags:
+        - cms
+      summary: List, drafts included.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Service'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+        - cms
+      summary: Create.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        default:
+          $ref: '#/components/responses/Error'
+  /cms/services/{id}:
+    get:
+      tags:
+        - cms
+      summary: One entry.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags:
+        - cms
+      summary: Replace.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags:
+        - cms
+      summary: Delete permanently.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /cms/blogs:
+    get:
+      tags:
+        - cms
+      summary: List, drafts included.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Blog'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+        - cms
+      summary: Create.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlogRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Blog'
+        default:
+          $ref: '#/components/responses/Error'
+  /cms/blogs/{id}:
+    get:
+      tags:
+        - cms
+      summary: One entry.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Blog'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags:
+        - cms
+      summary: Replace.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlogRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Blog'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags:
+        - cms
+      summary: Delete permanently.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /cms/case-studies:
+    get:
+      tags:
+        - cms
+      summary: List, drafts included.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR, LAWYER.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CaseStudy'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+        - cms
+      summary: Create.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR, LAWYER.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseStudyRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseStudy'
+        default:
+          $ref: '#/components/responses/Error'
+  /cms/case-studies/{id}:
+    get:
+      tags:
+        - cms
+      summary: One entry.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR, LAWYER.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseStudy'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags:
+        - cms
+      summary: Replace. This withdraws a published case study until it is reviewed again.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR, LAWYER.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseStudyRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseStudy'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags:
+        - cms
+      summary: Delete permanently.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /cms/case-studies/{id}/publication:
+    patch:
+      tags:
+        - cms
+      summary: Publish after confirming that it is anonymized, or withdraw.
+      description: 'Allowed: SUPER_ADMIN.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishCaseStudyRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseStudy'
+        default:
+          $ref: '#/components/responses/Error'
+  /cms/lawyers:
+    get:
+      tags:
+        - cms
+      summary: List profiles, drafts included.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Lawyer'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+        - cms
+      summary: Create the profile of a LAWYER account.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LawyerRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lawyer'
+        default:
+          $ref: '#/components/responses/Error'
+  /cms/lawyers/{id}:
+    get:
+      tags:
+        - cms
+      summary: One profile.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lawyer'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags:
+        - cms
+      summary: Replace a profile.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LawyerRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lawyer'
+        default:
+          $ref: '#/components/responses/Error'
+  /seo:
+    get:
+      tags:
+        - seo
+      summary: SEO overrides of one item; 204 when it has none.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: targetType
+          in: query
+          schema:
+            $ref: '#/components/schemas/SeoTarget'
+        - name: targetId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Seo'
+        default:
+          $ref: '#/components/responses/Error'
+    patch:
+      tags:
+        - seo
+      summary: Save SEO overrides.
+      description: 'Allowed: SUPER_ADMIN, CONTENT_CREATOR.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeoRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Seo'
+        default:
+          $ref: '#/components/responses/Error'
+  /dashboard:
+    get:
+      tags:
+        - dashboard
+      summary: Figures for the overview page.
+      description: 'Allowed: SUPER_ADMIN, LEGAL_ASSISTANT, LAWYER (own records only).'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+        default:
+          $ref: '#/components/responses/Error'
+  /notifications:
+    get:
+      tags:
+        - notifications
+      summary: The reader's own notifications.
+      description: 'Allowed: Any signed-in user.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /notifications/unread-count:
+    get:
+      tags:
+        - notifications
+      summary: Number of unread notifications.
+      description: 'Allowed: Any signed-in user.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadCount'
+        default:
+          $ref: '#/components/responses/Error'
+  /notifications/{id}/read:
+    post:
+      tags:
+        - notifications
+      summary: Mark one as read.
+      description: 'Allowed: Any signed-in user.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /notifications/read-all:
+    post:
+      tags:
+        - notifications
+      summary: Mark all as read.
+      description: 'Allowed: Any signed-in user.'
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /audit-logs:
+    get:
+      tags:
+        - audit-logs
+      summary: Search the audit trail.
+      description: 'Allowed: SUPER_ADMIN.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: query
+          schema:
+            type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: entityType
+          in: query
+          schema:
+            type: string
+        - name: entityId
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditLog'
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-
+  responses:
+    Error:
+      description: 400 invalid input, 401 not signed in, 403 not allowed, 404 not found, 409 conflicts with the
+        current state, 413 file too large, 429 too many requests
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    RoleName:
+      type: string
+      enum:
+        - SUPER_ADMIN
+        - LAWYER
+        - LEGAL_ASSISTANT
+        - CONTENT_CREATOR
+    LeadStatus:
+      type: string
+      enum:
+        - NEW
+        - CONTACTED
+        - QUALIFIED
+        - CONVERTED
+        - LOST
+    LeadSource:
+      type: string
+      enum:
+        - WEBSITE
+        - ZALO
+        - FACEBOOK
+        - HOTLINE
+        - REFERRAL
+    LeadUrgency:
+      type: string
+      enum:
+        - NORMAL
+        - HIGH
+        - EMERGENCY
+    CaseStatus:
+      type: string
+      enum:
+        - OPEN
+        - IN_PROGRESS
+        - ON_HOLD
+        - CLOSED
+    AppointmentStatus:
+      type: string
+      enum:
+        - PENDING
+        - CONFIRMED
+        - COMPLETED
+        - CANCELED
+    AppointmentType:
+      type: string
+      enum:
+        - ONLINE
+        - OFFLINE
+        - PHONE_CALL
+    ServiceCategory:
+      type: string
+      enum:
+        - PERSONAL
+        - CORPORATE
+    ActivityType:
+      type: string
+      enum:
+        - NOTE
+        - COURT_FILING
+        - HEARING
+        - NEGOTIATION
+        - CLIENT_CONTACT
+        - STATUS_CHANGE
+        - ASSIGNMENT
+        - DOCUMENT
+    SeoTarget:
+      type: string
+      enum:
+        - SERVICE
+        - BLOG
+        - CASE_STUDY
+        - LAWYER
     ErrorResponse:
       type: object
       properties:
@@ -24,25 +1932,16 @@ components:
           type: string
         status:
           type: integer
-
-    LoginRequest:
-      type: object
-      required: [email, password]
-      properties:
-        email:
-          type: string
-          format: email
-        password:
-          type: string
-
-    TokenResponse:
+    UserSummary:
       type: object
       properties:
-        accessToken:
+        id:
           type: string
-        refreshToken:
+          format: uuid
+        fullName:
           type: string
-
+        roleId:
+          $ref: '#/components/schemas/RoleName'
     User:
       type: object
       properties:
@@ -51,47 +1950,323 @@ components:
           format: uuid
         email:
           type: string
-        roleId:
+          format: email
+        fullName:
           type: string
+        roleId:
+          $ref: '#/components/schemas/RoleName'
         isActive:
           type: boolean
-
+        createdAt:
+          type: string
+          format: date-time
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    TokenResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        expiresIn:
+          type: integer
+        user:
+          $ref: '#/components/schemas/User'
+    ChangePasswordRequest:
+      type: object
+      required:
+        - currentPassword
+        - newPassword
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+          format: password
+          minLength: 10
+          maxLength: 72
+          description: At least one letter and one digit.
+    EmailRequest:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+    VerifyCodeRequest:
+      type: object
+      required:
+        - email
+        - code
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          type: string
+          pattern: ^\d{6}$
+    ResetPasswordRequest:
+      type: object
+      required:
+        - email
+        - code
+        - newPassword
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          type: string
+          pattern: ^\d{6}$
+        newPassword:
+          type: string
+          format: password
+          minLength: 10
+          maxLength: 72
+          description: At least one letter and one digit.
+    CreateUserRequest:
+      type: object
+      required:
+        - email
+        - fullName
+        - roleId
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        fullName:
+          type: string
+        roleId:
+          $ref: '#/components/schemas/RoleName'
+        password:
+          type: string
+          format: password
+          minLength: 10
+          maxLength: 72
+          description: At least one letter and one digit.
+    UpdateUserRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+        roleId:
+          $ref: '#/components/schemas/RoleName'
+        isActive:
+          type: boolean
+        password:
+          type: string
+          format: password
+          minLength: 10
+          maxLength: 72
+          description: At least one letter and one digit.
+    PublicLeadRequest:
+      type: object
+      required:
+        - fullName
+        - phone
+        - issueDescription
+        - consent
+      properties:
+        fullName:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+          format: email
+        issueDescription:
+          type: string
+        practiceArea:
+          type: string
+        preferredType:
+          $ref: '#/components/schemas/AppointmentType'
+        urgency:
+          $ref: '#/components/schemas/LeadUrgency'
+        preferredTime:
+          type: string
+        consent:
+          type: boolean
+        website:
+          type: string
+        captchaToken:
+          type: string
+    LeadReceipt:
+      type: object
+      properties:
+        referenceCode:
+          type: string
+    InternalLeadRequest:
+      type: object
+      required:
+        - fullName
+        - phone
+        - issueDescription
+        - source
+      properties:
+        fullName:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+          format: email
+        issueDescription:
+          type: string
+        practiceArea:
+          type: string
+        source:
+          $ref: '#/components/schemas/LeadSource'
+        urgency:
+          $ref: '#/components/schemas/LeadUrgency'
+    UpdateLeadRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/LeadStatus'
+        lostReason:
+          type: string
+        assignedTo:
+          type: string
     Lead:
       type: object
       properties:
         id:
           type: string
           format: uuid
+        referenceCode:
+          type: string
         fullName:
           type: string
         email:
           type: string
+          nullable: true
         phone:
           type: string
+          nullable: true
         issueDescription:
           type: string
+        practiceArea:
+          type: string
+          nullable: true
+        preferredType:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/AppointmentType'
+        urgency:
+          $ref: '#/components/schemas/LeadUrgency'
+        preferredTime:
+          type: string
+          nullable: true
         source:
+          $ref: '#/components/schemas/LeadSource'
+        status:
+          $ref: '#/components/schemas/LeadStatus'
+        lostReason:
+          type: string
+          nullable: true
+        consentAt:
+          type: string
+          format: date-time
+          nullable: true
+        assignedTo:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    NoteRequest:
+      type: object
+      required:
+        - content
+      properties:
+        content:
+          type: string
+    Note:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          $ref: '#/components/schemas/UserSummary'
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    DuplicateHint:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        referenceCode:
           type: string
         status:
+          $ref: '#/components/schemas/LeadStatus'
+        createdAt:
           type: string
-        assignedTo:
+          format: date-time
+    LeadDetail:
+      type: object
+      properties:
+        lead:
+          $ref: '#/components/schemas/Lead'
+        caseId:
           type: string
           format: uuid
           nullable: true
-
-    LeadCreateRequest:
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Note'
+        possibleDuplicates:
+          type: array
+          items:
+            $ref: '#/components/schemas/DuplicateHint'
+    ConvertLeadRequest:
       type: object
-      required: [fullName, issueDescription]
+      required:
+        - leadId
       properties:
-        fullName:
+        leadId:
           type: string
-        email:
+          format: uuid
+        title:
           type: string
-        phone:
+        description:
           type: string
-        issueDescription:
+        lawyerIds:
+          type: array
+          items:
+            type: string
+    UpdateCaseRequest:
+      type: object
+      properties:
+        title:
           type: string
-
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/CaseStatus'
+        lawyerIds:
+          type: array
+          items:
+            type: string
     Case:
       type: object
       properties:
@@ -100,45 +2275,279 @@ components:
           format: uuid
         title:
           type: string
-        status:
+        description:
           type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/CaseStatus'
+        clientName:
+          type: string
+        referenceCode:
+          type: string
+        lawyers:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserSummary'
         openedAt:
           type: string
           format: date-time
-
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+    ActivityRequest:
+      type: object
+      required:
+        - type
+        - details
+      properties:
+        type:
+          $ref: '#/components/schemas/ActivityType'
+        details:
+          type: string
+    Activity:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/ActivityType'
+        details:
+          type: string
+        author:
+          $ref: '#/components/schemas/UserSummary'
+        createdAt:
+          type: string
+          format: date-time
+    CaseDetail:
+      type: object
+      properties:
+        legalCase:
+          $ref: '#/components/schemas/Case'
+        lead:
+          $ref: '#/components/schemas/Lead'
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/Activity'
+    CreateAppointmentRequest:
+      type: object
+      required:
+        - appointmentType
+        - scheduledAt
+      properties:
+        leadId:
+          type: string
+          format: uuid
+        caseId:
+          type: string
+          format: uuid
+        appointmentType:
+          $ref: '#/components/schemas/AppointmentType'
+        scheduledAt:
+          type: string
+          format: date-time
+        locationOrLink:
+          type: string
+        notes:
+          type: string
+    UpdateAppointmentRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/AppointmentStatus'
+        appointmentType:
+          $ref: '#/components/schemas/AppointmentType'
+        scheduledAt:
+          type: string
+          format: date-time
+        locationOrLink:
+          type: string
+        notes:
+          type: string
     Appointment:
       type: object
       properties:
         id:
           type: string
           format: uuid
+        leadId:
+          type: string
+          format: uuid
+          nullable: true
+        caseId:
+          type: string
+          format: uuid
+          nullable: true
+        clientName:
+          type: string
+        clientPhone:
+          type: string
+          nullable: true
+        subject:
+          type: string
         appointmentType:
-          type: string
+          $ref: '#/components/schemas/AppointmentType'
         status:
-          type: string
+          $ref: '#/components/schemas/AppointmentStatus'
         scheduledAt:
           type: string
           format: date-time
         locationOrLink:
           type: string
           nullable: true
-
+        notes:
+          type: string
+          nullable: true
     Document:
       type: object
       properties:
         id:
           type: string
           format: uuid
+        caseId:
+          type: string
+          format: uuid
+          nullable: true
+        leadId:
+          type: string
+          format: uuid
+          nullable: true
         originalName:
           type: string
         mimeType:
           type: string
         sizeBytes:
           type: integer
+        uploadedBy:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
         uploadedAt:
           type: string
           format: date-time
-
+    DownloadUrl:
+      type: object
+      properties:
+        url:
+          type: string
+    Media:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+    Seo:
+      type: object
+      properties:
+        metaTitle:
+          type: string
+          nullable: true
+        metaDescription:
+          type: string
+          nullable: true
+        canonicalUrl:
+          type: string
+          nullable: true
+        ogTitle:
+          type: string
+          nullable: true
+        ogDescription:
+          type: string
+          nullable: true
+        ogImageUrl:
+          type: string
+          nullable: true
+    SeoRequest:
+      type: object
+      required:
+        - targetType
+        - targetId
+      properties:
+        targetType:
+          $ref: '#/components/schemas/SeoTarget'
+        targetId:
+          type: string
+          format: uuid
+        metaTitle:
+          type: string
+        metaDescription:
+          type: string
+        canonicalUrl:
+          type: string
+        ogTitle:
+          type: string
+        ogDescription:
+          type: string
+        ogImageUrl:
+          type: string
+    ServiceRequest:
+      type: object
+      required:
+        - title
+        - category
+        - description
+      properties:
+        title:
+          type: string
+        slug:
+          type: string
+        category:
+          $ref: '#/components/schemas/ServiceCategory'
+        summary:
+          type: string
+        description:
+          type: string
+        isPublished:
+          type: boolean
+    Service:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        slug:
+          type: string
+        category:
+          $ref: '#/components/schemas/ServiceCategory'
+        summary:
+          type: string
+          nullable: true
+        description:
+          type: string
+        isPublished:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+        seo:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Seo'
+    BlogRequest:
+      type: object
+      required:
+        - title
+        - content
+      properties:
+        title:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        content:
+          type: string
+        isPublished:
+          type: boolean
     Blog:
       type: object
       properties:
@@ -149,365 +2558,259 @@ components:
           type: string
         slug:
           type: string
+        summary:
+          type: string
+          nullable: true
         content:
+          type: string
+          nullable: true
+        authorName:
           type: string
         isPublished:
           type: boolean
-
-paths:
-  /auth/login:
-    post:
-      summary: Authenticate user
-      tags: [Auth]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LoginRequest'
-      responses:
-        '200':
-          description: Successful authentication
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TokenResponse'
-        '401':
-          description: Invalid credentials
-
-  /auth/refresh:
-    post:
-      summary: Refresh access token
-      tags: [Auth]
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: New tokens generated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TokenResponse'
-        '401':
-          description: Invalid or expired refresh token
-
-  /auth/logout:
-    post:
-      summary: Terminate session
-      tags: [Auth]
-      security:
-        - bearerAuth: []
-      responses:
-        '204':
-          description: Successfully logged out
-
-  /users:
-    get:
-      summary: List users
-      tags: [Users]
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: A list of users
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/User'
-    post:
-      summary: Create new user
-      tags: [Users]
-      security:
-        - bearerAuth: []
-      responses:
-        '201':
-          description: User created
-
-  /users/{id}:
-    patch:
-      summary: Update user details or deactivate
-      tags: [Users]
-      security:
-        - bearerAuth: []
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+        seo:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Seo'
+    CaseStudyRequest:
+      type: object
+      required:
+        - title
+        - background
+        - challenges
+        - legalStrategy
+        - outcomes
+      properties:
+        title:
+          type: string
+        slug:
+          type: string
+        background:
+          type: string
+        challenges:
+          type: string
+        legalStrategy:
+          type: string
+        outcomes:
+          type: string
+    CaseStudy:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        slug:
+          type: string
+        background:
+          type: string
+        challenges:
+          type: string
+        legalStrategy:
+          type: string
+        outcomes:
+          type: string
+        isPublished:
+          type: boolean
+        approvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+        seo:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Seo'
+    PublishCaseStudyRequest:
+      type: object
+      required:
+        - isPublished
+        - anonymizationConfirmed
+      properties:
+        isPublished:
+          type: boolean
+        anonymizationConfirmed:
+          type: boolean
+    LawyerRequest:
+      type: object
+      required:
+        - name
+      properties:
+        userId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        professionalTitle:
+          type: string
+        practiceAreas:
+          type: array
+          items:
             type: string
-            format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                roleId:
-                  type: string
-                isActive:
-                  type: boolean
-      responses:
-        '200':
-          description: User updated
-
-  /lawyers:
-    get:
-      summary: List published lawyer profiles
-      tags: [Lawyers]
-      responses:
-        '200':
-          description: Public list of lawyers
-
-  /leads:
-    get:
-      summary: List leads
-      tags: [Leads]
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: A list of leads
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Lead'
-    post:
-      summary: Submit a new lead (public)
-      tags: [Leads]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LeadCreateRequest'
-      responses:
-        '201':
-          description: Lead submitted successfully
-
-  /leads/{id}:
-    patch:
-      summary: Update lead status or assignment
-      tags: [Leads]
-      security:
-        - bearerAuth: []
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
+        biography:
+          type: string
+        experience:
+          type: string
+        qualifications:
+          type: string
+        portraitUrl:
+          type: string
+        isPublished:
+          type: boolean
+    PublicLawyer:
+      type: object
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        professionalTitle:
+          type: string
+          nullable: true
+        practiceAreas:
+          type: array
+          items:
             type: string
-            format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                status:
-                  type: string
-                assignedTo:
-                  type: string
-                  format: uuid
-      responses:
-        '200':
-          description: Lead updated
-
-  /cases:
-    post:
-      summary: Convert Lead to Case
-      tags: [Cases]
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                leadId:
-                  type: string
-                  format: uuid
-      responses:
-        '201':
-          description: Case created successfully
-
-  /cases/{id}:
-    get:
-      summary: Get case details
-      tags: [Cases]
-      security:
-        - bearerAuth: []
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
+        biography:
+          type: string
+          nullable: true
+        experience:
+          type: string
+          nullable: true
+        qualifications:
+          type: string
+          nullable: true
+        portraitUrl:
+          type: string
+          nullable: true
+        seo:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Seo'
+    Lawyer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        professionalTitle:
+          type: string
+          nullable: true
+        practiceAreas:
+          type: array
+          items:
             type: string
-            format: uuid
-      responses:
-        '200':
-          description: Case details
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Case'
-    patch:
-      summary: Update case status
-      tags: [Cases]
-      security:
-        - bearerAuth: []
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Case updated
-
-  /appointments:
-    post:
-      summary: Schedule appointment
-      tags: [Appointments]
-      security:
-        - bearerAuth: []
-      responses:
-        '201':
-          description: Appointment scheduled
-
-  /appointments/{id}:
-    patch:
-      summary: Update appointment status
-      tags: [Appointments]
-      security:
-        - bearerAuth: []
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Appointment updated
-
-  /documents:
-    post:
-      summary: Upload document
-      tags: [Documents]
-      security:
-        - bearerAuth: []
-      requestBody:
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              properties:
-                file:
-                  type: string
-                  format: binary
-                caseId:
-                  type: string
-                  format: uuid
-                leadId:
-                  type: string
-                  format: uuid
-      responses:
-        '201':
-          description: Document uploaded
-
-  /documents/{id}/download:
-    get:
-      summary: Get pre-signed URL to download document
-      tags: [Documents]
-      security:
-        - bearerAuth: []
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Returns pre-signed URL
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  url:
-                    type: string
-
-  /services:
-    get:
-      summary: List public services
-      tags: [Services]
-      responses:
-        '200':
-          description: Public list of services
-
-  /blogs:
-    get:
-      summary: List published blogs
-      tags: [Blogs]
-      responses:
-        '200':
-          description: Public list of blogs
-
-  /case-studies:
-    get:
-      summary: List published case studies
-      tags: [Case Studies]
-      responses:
-        '200':
-          description: Public list of case studies
-
-  /seo:
-    patch:
-      summary: Update SEO metadata for a target entity
-      tags: [SEO]
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: SEO metadata updated
-
-  /dashboard:
-    get:
-      summary: Get operational metrics
-      tags: [Dashboard]
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: High-level metrics
-
-  /notifications:
-    get:
-      summary: Get user notifications
-      tags: [Notifications]
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: List of notifications
-
-  /audit-logs:
-    get:
-      summary: View audit logs
-      tags: [Audit Logs]
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: List of system actions
+        biography:
+          type: string
+          nullable: true
+        experience:
+          type: string
+          nullable: true
+        qualifications:
+          type: string
+          nullable: true
+        portraitUrl:
+          type: string
+          nullable: true
+        isPublished:
+          type: boolean
+    Dashboard:
+      type: object
+      properties:
+        leadsByStatus:
+          type: object
+          additionalProperties:
+            type: integer
+        leadsBySource:
+          type: object
+          additionalProperties:
+            type: integer
+        casesByStatus:
+          type: object
+          additionalProperties:
+            type: integer
+        appointmentsByStatus:
+          type: object
+          additionalProperties:
+            type: integer
+        leadsPerDay:
+          type: object
+          additionalProperties:
+            type: integer
+        upcomingAppointments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Appointment'
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+        message:
+          type: string
+        link:
+          type: string
+          nullable: true
+        isRead:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    UnreadCount:
+      type: object
+      properties:
+        count:
+          type: integer
+    AuditLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+          nullable: true
+        userEmail:
+          type: string
+          nullable: true
+        action:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          type: string
+          format: uuid
+          nullable: true
+        previousValue:
+          type: string
+          nullable: true
+        newValue:
+          type: string
+          nullable: true
+        ipAddress:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time

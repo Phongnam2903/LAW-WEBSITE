@@ -42,21 +42,39 @@ Established in Task 05, referenced here for completeness:
 | `STORAGE_SECRET_KEY` | `minioadmin` | *(unset → IAM role)* | backend, `docker-compose.yml` (maps to `MINIO_ROOT_PASSWORD`) |
 | `STORAGE_PATH_STYLE_ACCESS` | `true` | `false` | backend |
 
-### Authentication (JWT) — placeholders only
+### Backend application
 
-No JWT filter, token issuance, or `@ConfigurationProperties` class exists yet — Task 05/07 deliberately stopped short of implementing the Auth business feature. These names are reserved so a future phase doesn't have to invent a naming convention, but **none of them are read by any code today**:
-
-| Variable (reserved) | Purpose (future) |
-|---|---|
-| `JWT_SECRET` | Signing key for access/refresh tokens |
-| `JWT_ACCESS_TOKEN_EXPIRY` | Access token lifetime — exact value is `OQ-23` (Phase 1 open question), not decided |
-| `JWT_REFRESH_TOKEN_EXPIRY` | Refresh token lifetime — same open question |
+| Variable | Local default | Prod default | Purpose |
+|---|---|---|---|
+| `JWT_SECRET` | throwaway value | *(required)* | Signs access tokens; at least 32 random bytes |
+| `ALLOWED_ORIGINS` | `http://localhost:3000` | *(required)* | Websites that may call the API from a browser |
+| `MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | *(unset: mails are printed to the backend log)* | *(required)* | Password-reset codes |
+| `MAIL_PORT` | — | `587` | |
+| `RECAPTCHA_SECRET` | *(unset: check skipped)* | *(unset: check skipped, with a warning)* | reCAPTCHA v3 for the consultation form |
+| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | demo administrator | *(unset)* | First administrator, created only while there are no users. Remove after the first start |
+| `DEMO_PASSWORD` | demo value | *(not read)* | Creates demo accounts and sample content |
+| `STORAGE_PUBLIC_ENDPOINT` | *(unset: same as `STORAGE_ENDPOINT`)* | *(unset)* | Address of the storage as browsers reach it, for download links |
 
 ### Frontend
 
-| Variable | Local default | Consumed by |
+`NEXT_PUBLIC_*` values are built into the pages: set them when building the image, not when starting it.
+
+| Variable | Default | Purpose |
 |---|---|---|
-| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8080` | `frontend/src/config/env.ts` (validated at import time — throws if missing, see `04-frontend-foundation.md`), `docker-compose.yml` `frontend` build arg |
+| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8080` | API address used by the browser |
+| `API_INTERNAL_URL` | *(same as above)* | API address used by the Next.js server, e.g. `http://backend:8080` in Docker |
+| `AI_AGENT_URL` | `http://127.0.0.1:8000` | AI agent, reached only by the Next.js server |
+| `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Canonical links, sitemap |
+| `NEXT_PUBLIC_CONTACT_*`, `NEXT_PUBLIC_ZALO_URL`, `NEXT_PUBLIC_MESSENGER_URL` | placeholders | Contact details shown on the site |
+| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | *(unset: off)* | Pairs with `RECAPTCHA_SECRET` |
+
+### AI agent
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LLM_PROVIDER` | `gemini` | Falls back to Ollama when Gemini fails |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | — | Secret: keep it in `ai_agent/.env` or the root `.env` |
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OLLAMA_EMBED_MODEL` | local Ollama | Ollama is always needed: it computes the embeddings |
 
 ### Application/runtime
 
@@ -71,6 +89,8 @@ No JWT filter, token issuance, or `@ConfigurationProperties` class exists yet �
 .env                         # root — gitignored, optional (all vars have compose-level defaults)
 frontend/.env.example        # committed
 frontend/.env.local          # gitignored
+ai_agent/.env.example        # committed
+ai_agent/.env                # gitignored
 backend/                     # no .env file — Spring reads real environment variables
                               # directly (application-<profile>.yml + env vars), not dotenv files
 ```

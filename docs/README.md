@@ -51,13 +51,13 @@ Original Office files under `Document/` are retained unchanged as references and
 
 | Field | Status |
 |---|---|
-| Phase | Phase 1 — Business Analysis & System Design |
-| Current Focus | Phase 1 Complete |
-| Next Task | TBD |
-| Application Development | Not started |
-| Phase 2 UI/UX | Not started |
-| Backend Development | Not started |
-| Frontend Development | Not started |
+| Phase | Phase 4 — Business Features |
+| Current Focus | Approval of [implementation-decisions.md](implementation-decisions.md) |
+| Next Task | Choose hosting, provide production settings and real contact details |
+| Application Development | Implemented |
+| Phase 2 UI/UX | Completed |
+| Backend Development | Implemented |
+| Frontend Development | Implemented |
 | Deployment | Not started |
 
 ## 5. Required Documentation Structure
@@ -77,6 +77,7 @@ Original Office files under `Document/` are retained unchanged as references and
 | 10 | `10-openapi.yaml` | Present; complete and validated |
 | 11 | `11-system-design-document.md` | Present; complete and validated |
 | 12 | `requirements-traceability-matrix.md` | Present; complete and validated |
+| — | `implementation-decisions.md` | Present; defaults in the code, awaiting approval |
 | — | `assumptions-open-questions.md` | Present; active controlled register |
 
 Files are created in dependency order. A missing downstream file is intentional until its upstream documentation is complete and validated.
@@ -222,7 +223,7 @@ Do not modify application source code, generate production code, alter Office re
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-08-12 |
+| Last Updated | 2026-12-25 |
 | Updated By | Project Team |
-| Current Milestone | Phase 1 Complete |
-| Current Focus | Phase 1 Complete |
+| Current Milestone | Phase 4 implemented |
+| Current Focus | Approval of the implementation defaults |
