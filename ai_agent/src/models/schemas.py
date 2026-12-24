@@ -1,8 +1,18 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=5000)
 
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=5000, description="Tin nhắn từ user")
+    history: list[ChatTurn] = Field(
+        default_factory=list, max_length=6, description="Các lượt trước của phiên, để hiểu câu hỏi nối tiếp"
+    )
 
 
 class ChatResponse(BaseModel):

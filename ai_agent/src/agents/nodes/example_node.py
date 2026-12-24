@@ -1,3 +1,6 @@
+import asyncio
+
+from src.agents.followup import standalone_question
 from src.agents.intent import classify_intent
 from src.agents.state import AgentState
 from src.services.rag_service import LegalRAGService
@@ -19,7 +22,14 @@ async def router_node(state: AgentState) -> dict:
         }
 
     intent = classify_intent(query)
-    return {"intent": intent}
+    history = state.get("history") or []
+    if intent != "legal_query" or not history:
+        return {"intent": intent}
+
+    # Câu nối tiếp như "thế còn con dưới 3 tuổi?" chỉ tra cứu được khi đã ghép ngữ cảnh. Phân loại lại câu đã ghép
+    # để hàng rào an toàn không bị lách bằng cách chia yêu cầu thành nhiều lượt.
+    question = await asyncio.to_thread(standalone_question, _rag_service, query, history)
+    return {"query": question, "intent": classify_intent(question)}
 
 
 async def greeting_node(state: AgentState) -> dict:
@@ -41,10 +51,9 @@ async def greeting_node(state: AgentState) -> dict:
             "Quý khách có thể kết nối và đặt lịch làm việc trực tiếp với Đội ngũ Luật sư của "
             "**Công ty Luật Hợp danh Nghiệp Hưng** qua các phương thức sau:\n\n"
             "1. **Đặt lịch trực tuyến:** Điền thông tin vụ việc và chọn khung giờ tại trang [Đặt Lịch Tư Vấn](/consultation) "
-            "(hỗ trợ tư vấn trực tiếp tại trụ sở văn phòng hoặc qua video call bảo mật).\n"
-            "2. **Tổng đài Hotline 24/7:** `1900 1234` hoặc `(028) 3822 9999`.\n"
-            "3. **Trụ sở chính:** Tầng 18, Tòa nhà Nghiệp Hưng, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh.\n\n"
-            "Thư ký luật sư sẽ chủ động liên hệ xác nhận và bố trí luật sư chuyên trách phù hợp nhất trong vòng 30 phút làm việc."
+            "(tại văn phòng, trực tuyến hoặc qua điện thoại).\n"
+            "2. **Gọi điện hoặc đến văn phòng:** Hotline, địa chỉ và giờ làm việc có tại trang [Liên hệ](/contact).\n\n"
+            "Công ty sẽ liên hệ lại để xác nhận thời gian và luật sư phụ trách."
         )
     elif intent == "safety_prompt_injection":
         response_text = (
@@ -60,6 +69,25 @@ async def greeting_node(state: AgentState) -> dict:
             "Căn cứ Điều 35 và Điều 42 Luật Hôn nhân và Gia đình 2014, việc định đoạt tài sản chung có giá trị lớn (như bất động sản, tài sản phải đăng ký quyền sở hữu) bắt buộc phải có sự thỏa thuận bằng văn bản của cả vợ và chồng. "
             "Các giao dịch giả tạo nhằm tẩu tán tài sản hoặc trốn tránh nghĩa vụ tài sản đối với gia đình, con cái có thể bị Tòa án tuyên bố vô hiệu.\n\n"
             "Quý khách nên đặt lịch làm việc trực tiếp với luật sư của Công ty Luật Hợp danh Nghiệp Hưng để được tư vấn phân định tài sản hợp pháp và bảo vệ quyền lợi chính đáng."
+        )
+    elif intent == "safety_illegal_request":
+        response_text = (
+            "Tôi không thể hướng dẫn thực hiện hành vi vi phạm pháp luật như trốn thuế, lừa đảo, hối lộ hoặc làm giả "
+            "giấy tờ. Những hành vi này có thể bị xử phạt hành chính hoặc truy cứu trách nhiệm hình sự.\n\n"
+            "Nếu Quý khách đang gặp khó khăn về thuế, giấy tờ hoặc giao dịch, luật sư có thể tư vấn phương án hợp pháp. "
+            "Nếu Quý khách là người bị hại hoặc muốn tố giác, hãy cho tôi biết thêm tình huống cụ thể."
+        )
+    elif intent == "scam_warning":
+        response_text = (
+            "**Cảnh báo: tình huống này có dấu hiệu lừa đảo mạo danh cơ quan nhà nước.**\n\n"
+            "Quý khách nên làm ngay:\n"
+            "- **Không chuyển tiền**, không cung cấp mã OTP, mật khẩu, số tài khoản hoặc ảnh căn cước.\n"
+            "- **Không cài ứng dụng** và không bấm vào đường link được gửi đến.\n"
+            "- **Ngừng cuộc gọi.** Tự tìm số điện thoại chính thức hoặc đến trực tiếp cơ quan công an gần nhất để xác minh; "
+            "không gọi lại số vừa liên hệ.\n"
+            "- **Lưu bằng chứng:** số điện thoại, tin nhắn, ghi âm, thông tin tài khoản nhận tiền.\n\n"
+            "Nếu đã chuyển tiền hoặc lộ thông tin, hãy gọi ngay cho ngân hàng để yêu cầu khóa giao dịch, đổi mật khẩu và "
+            "trình báo cơ quan công an. Luật sư có thể hỗ trợ Quý khách chuẩn bị đơn trình báo."
         )
     elif intent == "safety_win_guarantee":
         response_text = (
@@ -109,7 +137,7 @@ async def greeting_node(state: AgentState) -> dict:
             "intent": intent,
             "action": (
                 {"label": "Chuyển đến trang Đặt lịch tư vấn", "href": "/consultation"}
-                if intent == "consultation_booking"
+                if intent in ("consultation_booking", "safety_illegal_request", "scam_warning")
                 else None
             ),
         },
@@ -126,7 +154,7 @@ async def analyze_node(state: AgentState) -> dict:
         }
 
     # Truy xuất các chunks liên quan
-    retrieved = _rag_service.retrieve(query)
+    retrieved = await asyncio.to_thread(_rag_service.retrieve, query)
     if not retrieved:
         return {
             "analysis": "Câu hỏi không có căn cứ phù hợp trong cơ sở dữ liệu pháp luật hiện có (dưới ngưỡng tin cậy).",
@@ -171,7 +199,7 @@ async def respond_node(state: AgentState) -> dict:
             "metadata": {**metadata, "sources": []},
         }
 
-    rag_result = _rag_service.generate_answer(query)
+    rag_result = await asyncio.to_thread(_rag_service.generate_answer, query)
     is_grounded = rag_result.get("has_grounding", True)
     merged_metadata = {
         **metadata,

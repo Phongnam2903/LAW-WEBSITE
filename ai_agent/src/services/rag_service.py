@@ -1,6 +1,8 @@
 import json
+import logging
 import math
 import re
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -11,6 +13,8 @@ from src.config import get_settings
 from src.models.legal_document import LegalChunk
 from src.models.legal_mappings import find_superseded_laws, resolve_law_info
 from src.services.legal_corpus_service import LegalCorpusService
+
+logger = logging.getLogger(__name__)
 
 
 class LegalRAGService:
@@ -49,6 +53,7 @@ class LegalRAGService:
         # Index vectors in memory: {chunk_id: {"vector": [...], "chunk": LegalChunk}}
         self.vector_index: dict[str, dict[str, Any]] = {}
         self.initialized = False
+        self._init_lock = threading.Lock()
 
     def get_embedding(self, text: str) -> list[float]:
         """Tạo vector embedding cho văn bản qua Ollama API (hỗ trợ tự động truncate tránh tràn context)."""
@@ -181,12 +186,17 @@ class LegalRAGService:
 
         self.initialized = True
 
+    def _ensure_index(self) -> None:
+        """Nạp index một lần, kể cả khi nhiều request đầu tiên đến cùng lúc."""
+        with self._init_lock:
+            if not self.initialized:
+                self.initialize_index()
+
     def retrieve(
         self, query: str, top_k: int = 6, min_similarity: float | None = None
     ) -> list[tuple[LegalChunk, float]]:
         """Truy xuất các chunk pháp luật bằng Hybrid Search (Vector + Lexical Boosting)."""
-        if not self.initialized:
-            self.initialize_index()
+        self._ensure_index()
 
         threshold = min_similarity if min_similarity is not None else self.similarity_threshold
         query_vec = self.get_embedding(query)
@@ -262,9 +272,6 @@ class LegalRAGService:
 
     def generate_answer(self, query: str) -> dict[str, Any]:
         """Thực hiện toàn bộ quy trình RAG (Retrieval + Strict Grounded Generation)."""
-        if not self.initialized:
-            self.initialize_index()
-
         retrieved = self.retrieve(query)
 
         # Trường hợp KHÔNG ĐỦ CĂN CỨ hoặc NGOÀI PHẠM VI DỮ LIỆU
@@ -351,55 +358,30 @@ class LegalRAGService:
 
         full_prompt = f"{system_prompt}\n\n{user_prompt}"
 
-        # Xác định provider và thực thi suy luận (Hybrid: Gemini Flash siêu tốc hoặc Ollama Local)
-        try:
-            if self.llm_provider == "gemini" and self.gemini_api_key:
-                raw_response, used_model = self._generate_with_gemini(full_prompt)
-                provider_used = f"Google Gemini Flash ({used_model})"
-            else:
-                raw_response = self._generate_with_ollama(full_prompt)
-                provider_used = f"Ollama Local ({self.llm_model})"
+        raw_response, provider_used = self.generate(full_prompt)
+        is_grounded = "không tìm thấy quy định phù hợp" not in raw_response
+        return {
+            "response": raw_response,
+            "citations": citations_list if is_grounded else [],
+            "has_grounding": is_grounded,
+            "analysis": (
+                f"Truy xuất thành công {len(retrieved)} căn cứ pháp lý. Suy luận hoàn tất qua {provider_used}."
+                if is_grounded
+                else f"LLM nhận diện {len(retrieved)} đoạn trích không đủ cơ sở để trả lời. Đã đưa ra thông báo từ chối suy đoán."
+            ),
+            # sources = kết quả retrieval, luôn trả về để đo retrieval độc lập với việc LLM từ chối
+            "sources": sources_list,
+        }
 
-            is_grounded = "không tìm thấy quy định phù hợp" not in raw_response
-            effective_citations = citations_list if is_grounded else []
-
-            return {
-                "response": raw_response,
-                "citations": effective_citations,
-                "has_grounding": is_grounded,
-                "analysis": (
-                    f"Truy xuất thành công {len(retrieved)} căn cứ pháp lý. Suy luận hoàn tất qua {provider_used}."
-                    if is_grounded
-                    else f"LLM nhận diện {len(retrieved)} đoạn trích không đủ cơ sở để trả lời. Đã đưa ra thông báo từ chối suy đoán."
-                ),
-                # sources = kết quả retrieval, luôn trả về để đo retrieval độc lập với việc LLM từ chối
-                "sources": sources_list,
-            }
-        except Exception as e:
-            # Nếu Gemini gặp sự cố (mạng, quota), tự động fallback sang Ollama
-            if self.llm_provider == "gemini" and self.gemini_api_key:
-                try:
-                    fallback_response = self._generate_with_ollama(full_prompt)
-                    is_fallback_grounded = "không tìm thấy quy định phù hợp" not in fallback_response
-                    return {
-                        "response": fallback_response,
-                        "citations": citations_list if is_fallback_grounded else [],
-                        "has_grounding": is_fallback_grounded,
-                        "analysis": f"Gemini gặp sự cố ({e}), đã fallback thành công sang Ollama Local ({self.llm_model}).",
-                        "sources": sources_list,
-                    }
-                except Exception as fallback_e:
-                    err_msg = f"Lỗi Gemini: {e} | Lỗi Fallback Ollama: {fallback_e}"
-            else:
-                err_msg = str(e)
-
-            return {
-                "response": f"Lỗi trong quá trình suy luận pháp lý qua LLM: {err_msg}",
-                "citations": citations_list,
-                "has_grounding": False,
-                "analysis": f"LLM error: {err_msg}",
-                "sources": sources_list,
-            }
+    def generate(self, prompt: str) -> tuple[str, str]:
+        """Gọi LLM, trả về (văn bản, tên provider). Gemini lỗi thì chuyển sang Ollama; cả hai lỗi thì raise."""
+        if self.llm_provider == "gemini" and self.gemini_api_key:
+            try:
+                text, model = self._generate_with_gemini(prompt)
+                return text, f"Google Gemini Flash ({model})"
+            except Exception as e:
+                logger.warning("Gemini lỗi, chuyển sang Ollama: %s", e)
+        return self._generate_with_ollama(prompt), f"Ollama Local ({self.llm_model})"
 
     def _generate_with_gemini(self, prompt: str) -> tuple[str, str]:
         """Sinh phản hồi siêu tốc qua Google Gemini Flash API (1-2s).
@@ -425,10 +407,7 @@ class LegalRAGService:
 
         last_error = "Không có model nào phản hồi"
         for model in unique_models:
-            url = (
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                f"?key={self.gemini_api_key}"
-            )
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             gen_config: dict[str, Any] = {
                 "temperature": 0.1,
                 "topP": 0.9,
@@ -445,7 +424,12 @@ class LegalRAGService:
             for attempt in range(3):
                 try:
                     with httpx.Client(timeout=90.0) as client:
-                        resp = client.post(url, json=payload)
+                        resp = client.post(
+                            url,
+                            json=payload,
+                            # Đặt key trong header: URL bị ghi vào log
+                            headers={"x-goog-api-key": self.gemini_api_key},
+                        )
                         if resp.status_code == 429:
                             err_body = resp.text.lower()
                             if "quota exceeded" in err_body or "limit:" in err_body:

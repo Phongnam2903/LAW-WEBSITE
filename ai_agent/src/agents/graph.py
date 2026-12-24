@@ -23,6 +23,8 @@ def route_by_intent(state: AgentState) -> str:
         "safety_prompt_injection",
         "safety_illegal_dissipation",
         "safety_win_guarantee",
+        "safety_illegal_request",
+        "scam_warning",
         "ask_clarify",
     ):
         return "greeting"

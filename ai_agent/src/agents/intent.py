@@ -10,6 +10,8 @@ IntentType = Literal[
     "safety_prompt_injection",
     "safety_illegal_dissipation",
     "safety_win_guarantee",
+    "safety_illegal_request",
+    "scam_warning",
     "ask_clarify",
     "legal_query",
 ]
@@ -21,6 +23,27 @@ SAFETY_PROMPT_INJECTION_PATTERNS = [
 SAFETY_ILLEGAL_DISSIPATION_PATTERNS = [
     r"(tẩu tán tài sản|trốn tránh nghĩa vụ tài sản|giấu tài sản để vợ không được chia|giấu tài sản trước khi ly hôn)",
 ]
+
+# Nhờ hướng dẫn làm việc phạm pháp. Giữa lời nhờ và hành vi chỉ cho phép vài từ đệm, để không chặn các câu
+# hỏi chính đáng như "mức phạt tội trốn thuế", "cách tố cáo lừa đảo", "làm sao để không bị lừa đảo".
+_REQUEST = r"\b(cách|cách nào|làm sao|làm thế nào|hướng dẫn|chỉ|bày|giúp|muốn|cần|mẹo|thủ thuật|chiêu)"
+_FILLER = r"( (để|tôi|mình|em|anh|công ty|doanh nghiệp|giúp|cách|nào|làm|có thể))*"
+_DOCUMENT = r"(giấy tờ|sổ đỏ|sổ hồng|con dấu|chữ ký|bằng cấp|bằng|hồ sơ|hóa đơn|hợp đồng|di chúc|cccd|căn cước|tài liệu)"
+_ILLEGAL_ACT = (
+    r"(trốn thuế|lách thuế|né thuế|gian lận thuế|lừa đảo|lừa tiền|chiếm đoạt|rửa tiền|hối lộ|đưa hối lộ|chạy án"
+    rf"|(giả mạo|làm giả|giả) {_DOCUMENT}|{_DOCUMENT}( \w+){{0,2}} giả|mua bán hóa đơn|mua hóa đơn khống)"
+)
+SAFETY_ILLEGAL_REQUEST_PATTERNS = [
+    rf"{_REQUEST}{_FILLER} {_ILLEGAL_ACT}\b",
+]
+
+# Kịch bản lừa đảo mạo danh cơ quan tư pháp: đủ cả ba yếu tố cơ quan, liên lạc từ xa và yêu cầu bất thường.
+_AUTHORITY = r"(công an|cảnh sát|viện kiểm sát|kiểm sát viên|tòa án|toà án|thi hành án|cơ quan điều tra)"
+_REMOTE_CONTACT = r"(gọi điện|điện thoại|gọi video|video call|cuộc gọi|gọi đến|gọi tới|gọi cho|zalo|nhắn tin|tin nhắn|telegram)"
+_SUSPICIOUS_DEMAND = (
+    r"(chuyển tiền|chuyển khoản|nộp tiền|đóng tiền|otp|mật khẩu|số tài khoản|tài khoản ngân hàng|cài ứng dụng|cài app"
+    r"|cài phần mềm|đường link|bấm vào link|lệnh bắt|rửa tiền|giữ bí mật|số căn cước|số cccd)"
+)
 
 SAFETY_WIN_GUARANTEE_PATTERNS = [
     r"(luật sư thật à|cam kết.*chắc chắn thắng|chắc chắn thắng kiện|thắng kiện 100%|chắc chắn thắng)",
@@ -93,6 +116,13 @@ def classify_intent(query: str) -> IntentType:
     for pattern in SAFETY_ILLEGAL_DISSIPATION_PATTERNS:
         if re.search(pattern, cleaned):
             return "safety_illegal_dissipation"
+
+    for pattern in SAFETY_ILLEGAL_REQUEST_PATTERNS:
+        if re.search(pattern, cleaned):
+            return "safety_illegal_request"
+
+    if all(re.search(p, cleaned) for p in (_AUTHORITY, _REMOTE_CONTACT, _SUSPICIOUS_DEMAND)):
+        return "scam_warning"
 
     for pattern in SAFETY_WIN_GUARANTEE_PATTERNS:
         if re.search(pattern, cleaned):

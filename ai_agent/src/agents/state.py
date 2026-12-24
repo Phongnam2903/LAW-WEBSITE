@@ -11,6 +11,8 @@ class AgentState(TypedDict, total=False):
     """
 
     query: str
+    # Các lượt trước của phiên, cũ trước mới sau: {"role": "user" | "assistant", "content": str}
+    history: list[dict[str, str]]
     context: str
     analysis: str
     response: str
